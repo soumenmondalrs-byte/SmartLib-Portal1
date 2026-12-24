@@ -11,13 +11,13 @@ from sklearn.metrics.pairwise import cosine_similarity
 st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 
 # ==========================================================
-# এখানে আপনার GOOGLE APPS SCRIPT WEB APP URL-টি পেস্ট করুন:
+# এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
 GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
 
-# LOAD DOCUMENT REPOSITORY (20 PAPERS)
+# LOAD DOCUMENT REPOSITORY
 if not os.path.exists("documents.csv"):
-    st.error("⚠️ 'documents.csv' file not found! Please ensure it is uploaded in the repository.")
+    st.error("⚠️ 'documents.csv' file not found! Please upload it to your GitHub repository.")
     st.stop()
 
 df = pd.read_csv("documents.csv")
@@ -29,6 +29,7 @@ if "readability_score" not in df.columns:
 defaults = {
     "profile_completed": False,
     "user_profile": {},
+    "active_query": "",
     "search_history": [],
     "query_count": 0,
     "click_count": 0,
@@ -38,12 +39,13 @@ defaults = {
     "start_time": time.time(),
     "selected_doc": None,
     "selected_rank": 0,
+    "admin_unlocked": False,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-# SIDEBAR: TELEMETRY & ADMIN EXPORT
+# SIDEBAR: TELEMETRY & ADMIN EXPORT (WITH BUTTON)
 st.sidebar.title("🛡️ Researcher & Telemetry Panel")
 if st.session_state.profile_completed:
     prof = st.session_state.user_profile
@@ -54,8 +56,15 @@ if st.session_state.profile_completed:
 
 st.sidebar.markdown("---")
 with st.sidebar.expander("🔐 Admin Local CSV Backup"):
-    admin_pass = st.text_input("Admin Password", type="password", placeholder="Enter: phd2026")
-    if admin_pass == "phd2026":
+    with st.form("admin_login_form"):
+        admin_pass = st.text_input("Admin Password", type="password", placeholder="Enter password")
+        if st.form_submit_button("🔓 Unlock Data", use_container_width=True):
+            if admin_pass == "phd2026":
+                st.session_state.admin_unlocked = True
+            else:
+                st.error("Incorrect password")
+
+    if st.session_state.admin_unlocked:
         if os.path.exists("phd_experiment_master_data.csv"):
             exp_df = pd.read_csv("phd_experiment_master_data.csv")
             st.write(f"Session Records: **{len(exp_df)}**")
@@ -74,7 +83,7 @@ st.caption("Integrating User Modelling and Personalization to Optimize Informati
 
 # STEP 1: MANDATORY COMPREHENSIVE USER MODELLING
 if not st.session_state.profile_completed:
-    st.info("👋 **Step 1 of 2 (User Modelling & Pre-Test):** Please fill in your profile parameters to unlock the 20 research papers.")
+    st.info("👋 **Step 1 of 2 (User Modelling & Pre-Test):** Please fill in your profile parameters to unlock the research papers.")
 
     with st.form("comprehensive_user_profile"):
         st.subheader("1️⃣ Experimental Setup & Demographic Profile")
@@ -118,7 +127,7 @@ if not st.session_state.profile_completed:
                 ["Select an answer...", "To adapt retrieval ranking and presentation to individual user needs", "To increase server storage capacity", "To replace human librarians"]
             )
 
-        if st.form_submit_button("✅ Save User Profile & Unlock 20 Research Papers", use_container_width=True):
+        if st.form_submit_button("✅ Save User Profile & Unlock Research Papers", use_container_width=True):
             if not user_id.strip():
                 st.warning("⚠️ Please enter a valid Participant ID.")
             else:
@@ -166,24 +175,35 @@ else:
                 st.session_state.selected_doc = None
                 st.rerun()
 
-    s_col1, s_col2, s_col3 = st.columns([3, 1, 1])
-    with s_col1:
-        query = st.text_input("🔍 Search across 20 Research Papers:", placeholder="e.g., personalization, cognitive load, adaptive summary, machine learning...")
-    with s_col2:
-        top_k = st.selectbox("Show Top Results:", [5, 10, 20], index=1)
-    with s_col3:
-        lvl_filter = st.selectbox("Filter Level:", ["All Levels", "Level 1 (Novice)", "Level 2 (Intermediate)", "Level 3 (Expert)"]) if is_exp else "All Levels"
+    # SEARCH BAR WITH EXPLICIT SEARCH BUTTON (NO "PRESS ENTER" MESSAGE)
+    with st.form("search_bar_form"):
+        s_col1, s_col2, s_col3, s_col4 = st.columns([3.2, 0.9, 1.1, 1.1])
+        with s_col1:
+            query_input = st.text_input("🔍 Search Research Papers:", value=st.session_state.active_query, placeholder="e.g., personalization, cognitive load, adaptive summary...")
+        with s_col2:
+            st.write("")
+            st.write("")
+            search_clicked = st.form_submit_button("🔍 Search", use_container_width=True)
+        with s_col3:
+            top_k = st.selectbox("Show Top:", [5, 10, 20], index=1)
+        with s_col4:
+            lvl_filter = st.selectbox("Filter Level:", ["All Levels", "Level 1 (Novice)", "Level 2 (Intermediate)", "Level 3 (Expert)"]) if is_exp else "All Levels"
 
-    if query and (not st.session_state.search_history or st.session_state.search_history[-1] != query):
-        st.session_state.search_history.append(query)
-        st.session_state.query_count += 1
+    if search_clicked:
+        st.session_state.active_query = query_input
+        if query_input.strip() and (not st.session_state.search_history or st.session_state.search_history[-1] != query_input.strip()):
+            st.session_state.search_history.append(query_input.strip())
+            st.session_state.query_count += 1
 
-        def rank_documents(dataframe, search_query, target_level, goal, personalized):
+    query = st.session_state.active_query
+
+    # FIXED RANKING ENGINE
+    def rank_documents(dataframe, search_query, target_level, goal, personalized):
         temp_df = dataframe.copy()
         corpus = temp_df["title"].fillna("") + " " + temp_df["keywords"].fillna("") + " " + temp_df["expert_summary"].fillna("")
         vectorizer = TfidfVectorizer()
         tfidf_matrix = vectorizer.fit_transform(corpus)
-        
+
         if search_query.strip():
             temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten()
         else:
@@ -197,17 +217,19 @@ else:
                 elif "Overview" in goal and row["complexity"] == 1:
                     base = min(base + 0.2, 1.0)
                 return base
+
             temp_df["level_match"] = temp_df.apply(calc_fit, axis=1)
             imp_q = " ".join(st.session_state.search_history)
             if imp_q.strip():
                 temp_df["imp_score"] = cosine_similarity(vectorizer.transform([imp_q]), tfidf_matrix).flatten()
             else:
                 temp_df["imp_score"] = 0.3
+
             temp_df["final_score"] = (0.55 * temp_df["relevance_score"]) + (0.30 * temp_df["level_match"]) + (0.15 * temp_df["imp_score"])
         else:
             temp_df["final_score"] = temp_df["relevance_score"]
-        return temp_df.sort_values(by="final_score", ascending=False).reset_index(drop=True)
 
+        return temp_df.sort_values(by="final_score", ascending=False).reset_index(drop=True)
 
     ranked_df = rank_documents(df, query, user_lvl, prof["reading_goal"], is_exp)
     if lvl_filter != "All Levels":
@@ -363,9 +385,9 @@ else:
 
                 # ২. সরাসরি Google Sheets-এ স্থায়ীভাবে সেভ করা
                 sheet_saved = False
-                if "YOUR_SCRIPT_ID" not in GOOGLE_SHEET_WEBHOOK_URL:
+                if GOOGLE_SHEET_WEBHOOK_URL.strip():
                     try:
-                        res = requests.post(GOOGLE_SHEET_WEBHOOK_URL, json=payload, timeout=10)
+                        res = requests.post(GOOGLE_SHEET_WEBHOOK_URL.strip(), json=payload, timeout=10)
                         if res.status_code == 200:
                             sheet_saved = True
                     except Exception as e:
@@ -374,6 +396,6 @@ else:
                 if sheet_saved:
                     st.success(f"✅ Permanently Saved to Google Sheets! | ID: `{prof['user_id']}` | Assimilation Index: **{assimilation_index}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
                 else:
-                    st.success(f"✅ Saved locally! (Update GOOGLE_SHEET_WEBHOOK_URL in app.py for cloud sync) | Assimilation: **{assimilation_index}%**")
+                    st.success(f"✅ Saved locally! (Paste your Google Script URL on line 16 for cloud sync) | Assimilation: **{assimilation_index}%**")
         else:
             st.write("👈 Select a paper from the left repository to begin.")
