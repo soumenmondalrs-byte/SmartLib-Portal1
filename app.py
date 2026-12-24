@@ -64,17 +64,34 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
             else:
                 st.error("Incorrect password")
 
-    if st.session_state.admin_unlocked:
+        if st.session_state.admin_unlocked:
         if os.path.exists("phd_experiment_master_data.csv"):
-            exp_df = pd.read_csv("phd_experiment_master_data.csv")
-            st.write(f"Session Records: **{len(exp_df)}**")
-            st.download_button(
-                label="📥 Download Local CSV Backup",
-                data=exp_df.to_csv(index=False).encode("utf-8"),
-                file_name="phd_experiment_master_data.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
+            try:
+                exp_df = pd.read_csv("phd_experiment_master_data.csv", on_bad_lines="skip")
+                st.write(f"Session Records: **{len(exp_df)}**")
+                st.download_button(
+                    label="📥 Download Clean CSV Backup",
+                    data=exp_df.to_csv(index=False).encode("utf-8"),
+                    file_name="phd_experiment_master_data.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.warning(f"CSV format mismatch detected: {e}")
+
+            with open("phd_experiment_master_data.csv", "rb") as raw_f:
+                st.download_button(
+                    label="📄 Download Raw CSV File",
+                    data=raw_f,
+                    file_name="phd_experiment_master_data_raw.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+
+            if st.button("🗑️ Reset / Clear Old Test CSV", use_container_width=True):
+                os.remove("phd_experiment_master_data.csv")
+                st.success("Old test CSV cleared! New records will save cleanly.")
+                st.rerun()
         else:
             st.info("Local cache empty (Data is saved in Google Sheets).")
 
