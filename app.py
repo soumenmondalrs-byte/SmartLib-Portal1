@@ -178,12 +178,16 @@ else:
         st.session_state.search_history.append(query)
         st.session_state.query_count += 1
 
-    def rank_documents(dataframe, search_query, target_level, goal, personalized):
+        def rank_documents(dataframe, search_query, target_level, goal, personalized):
         temp_df = dataframe.copy()
         corpus = temp_df["title"].fillna("") + " " + temp_df["keywords"].fillna("") + " " + temp_df["expert_summary"].fillna("")
         vectorizer = TfidfVectorizer()
         tfidf_matrix = vectorizer.fit_transform(corpus)
-        temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten() if search_query.strip() else [0.5] * len(temp_df)
+        
+        if search_query.strip():
+            temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten()
+        else:
+            temp_df["relevance_score"] = 0.5
 
         if personalized:
             def calc_fit(row):
@@ -195,11 +199,15 @@ else:
                 return base
             temp_df["level_match"] = temp_df.apply(calc_fit, axis=1)
             imp_q = " ".join(st.session_state.search_history)
-            imp_scores = cosine_similarity(vectorizer.transform([imp_q]), tfidf_matrix).flatten() if imp_q.strip() else [0.3] * len(temp_df)
-            temp_df["final_score"] = (0.55 * temp_df["relevance_score"]) + (0.30 * temp_df["level_match"]) + (0.15 * imp_scores)
+            if imp_q.strip():
+                temp_df["imp_score"] = cosine_similarity(vectorizer.transform([imp_q]), tfidf_matrix).flatten()
+            else:
+                temp_df["imp_score"] = 0.3
+            temp_df["final_score"] = (0.55 * temp_df["relevance_score"]) + (0.30 * temp_df["level_match"]) + (0.15 * temp_df["imp_score"])
         else:
             temp_df["final_score"] = temp_df["relevance_score"]
         return temp_df.sort_values(by="final_score", ascending=False).reset_index(drop=True)
+
 
     ranked_df = rank_documents(df, query, user_lvl, prof["reading_goal"], is_exp)
     if lvl_filter != "All Levels":
