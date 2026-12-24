@@ -13,7 +13,7 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
-GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
+GOOGLE_SHEET_WEBHOOK_URL = ""
 
 # ==========================================================
 # CUSTOM CSS: COLORFUL BUTTONS & CLICK/ACTIVE COLOR CHANGE
@@ -91,13 +91,12 @@ for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-# SIDEBAR: AUTOMATIC TELEMETRY & ADMIN EXPORT
+# SIDEBAR: TELEMETRY & ADMIN EXPORT
 st.sidebar.title("🛡️ Automated Telemetry Panel")
 if st.session_state.profile_completed:
     prof = st.session_state.user_profile
     st.sidebar.success(f"Active ID: **{prof['user_id']}** ({prof['group_short']})")
-    st.sidebar.write(f"🔍 **Auto-Tracked Queries:** `{st.session_state.query_count}`")
-    st.sidebar.write(f"🖱️ **Auto-Tracked Clicks:** `{st.session_state.click_count}`")
+    st.sidebar.write(f"🔍 **Queries:** `{st.session_state.query_count}` | 🖱️ **Clicks:** `{st.session_state.click_count}`")
     st.sidebar.write(f"📄 **Unique Docs Viewed:** `{len(set(st.session_state.docs_viewed))}`")
     st.sidebar.write(f"🔖 **Bookmarks:** `{st.session_state.bookmarked_docs}`")
 
@@ -138,7 +137,7 @@ st.caption("Integrating User Modelling and Personalization to Optimize Informati
 
 # STEP 1: ONE-TIME USER PROFILE ONBOARDING
 if not st.session_state.profile_completed:
-    st.info("👋 **Step 1 of 2:** Please select your basic profile once to unlock the research papers. All reading & assimilation metrics will be tracked automatically.")
+    st.info("👋 **Step 1 of 2:** Please select your basic profile once to unlock the research papers.")
 
     with st.form("comprehensive_user_profile"):
         st.subheader("👤 User Profile & Preferences")
@@ -190,7 +189,7 @@ if not st.session_state.profile_completed:
                 st.session_state.start_time = time.time()
                 st.rerun()
 
-# STEP 2: DOCUMENTS & AUTOMATIC TELEMETRY WORKSPACE
+# STEP 2: DOCUMENTS, 5-QUESTION QUIZ & AUTOMATIC TELEMETRY
 else:
     prof = st.session_state.user_profile
     is_exp = prof["is_experimental"]
@@ -363,11 +362,74 @@ else:
                         if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
                             st.session_state.pdf_downloaded = True
 
-            # ONLY ONE SIMPLE NATURAL NOTE BOX FOR PARTICIPANT (NO MANUAL SLIDERS)
+            # ==========================================================
+            # 5-QUESTION AUTOMATED COMPREHENSION QUIZ (2 MARKS EACH = 10)
+            # ==========================================================
+            st.markdown("---")
+            st.subheader("📝 Quick 5-Question Assimilation Check (Auto-Graded)")
+            doc_kws = [k.strip() for k in str(doc["keywords"]).split(",") if k.strip()]
+            kw1 = doc_kws[0] if len(doc_kws) > 0 else "Digital Library"
+            kw2 = doc_kws[1] if len(doc_kws) > 1 else "Information Retrieval"
+            kw3 = doc_kws[2] if len(doc_kws) > 2 else "User Modelling"
+
+            q1_ans = st.radio(
+                f"Q1. Which of the following is a primary focus concept of Paper [{doc['doc_id']}]?",
+                [f"{kw1} & {kw2}", "Blockchain Cryptocurrency Mining", "Agricultural Soil Irrigation", "Quantum Hardware Cooling"],
+                key=f"q1_{doc['doc_id']}"
+            )
+            q2_ans = st.radio(
+                "Q2. Why does traditional one-size-fits-all Information Retrieval increase user cognitive load?",
+                [
+                    "It ignores individual prior knowledge, reading goals, and cognitive styles",
+                    "It displays too few words on the screen",
+                    "It only works without internet connection",
+                    "It translates all papers into ancient Latin"
+                ],
+                key=f"q2_{doc['doc_id']}"
+            )
+            q3_ans = st.radio(
+                f"Q3. Besides {kw1}, which additional concept is directly linked to this study?",
+                [kw3, "20th Century European Poetry", "Marine Biology Taxonomy", "Automotive Engine Mechanics"],
+                key=f"q3_{doc['doc_id']}"
+            )
+            q4_ans = st.radio(
+                "Q4. How does Information Assimilation differ from basic Information Retrieval?",
+                [
+                    "Assimilation involves comprehending, synthesizing, and integrating knowledge into memory",
+                    "Assimilation only counts the number of PDF files downloaded",
+                    "Assimilation deletes user search history automatically",
+                    "There is no difference between retrieval and assimilation"
+                ],
+                key=f"q4_{doc['doc_id']}"
+            )
+            q5_ans = st.radio(
+                "Q5. What is the main practical implication of the findings in this research paper?",
+                [
+                    "Designing user-centered, adaptive systems to improve comprehension and reduce mental effort",
+                    "Eliminating peer-review in academic journals",
+                    "Restricting digital libraries to printed books only",
+                    "Increasing manual cataloguing workload"
+                ],
+                key=f"q5_{doc['doc_id']}"
+            )
+
+            # Calculate Quiz Score out of 10 (5 questions x 2 points)
+            quiz_score_10 = 0
+            if q1_ans == f"{kw1} & {kw2}":
+                quiz_score_10 += 2
+            if q2_ans.startswith("It ignores individual"):
+                quiz_score_10 += 2
+            if q3_ans == kw3:
+                quiz_score_10 += 2
+            if q4_ans.startswith("Assimilation involves"):
+                quiz_score_10 += 2
+            if q5_ans.startswith("Designing user-centered"):
+                quiz_score_10 += 2
+
             st.markdown("---")
             syn_note = st.text_area(
                 "✍️ Write your brief takeaway / summary from this paper (System automatically evaluates concept assimilation):",
-                height=110,
+                height=100,
                 key=f"syn_{doc['doc_id']}"
             )
         else:
@@ -388,31 +450,26 @@ else:
             )
 
         if submit_telemetry:
-            # ১. আচরণগত সময় ও শব্দ বিশ্লেষণ (Automatic Behavioral Metrics)
             dwell_sec = round(time.time() - st.session_state.start_time, 2)
             word_count = len(syn_note.split())
             note_lower = syn_note.lower()
 
-            # ২. স্বয়ংক্রিয় Concept Coverage %
-            doc_kws = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
-            matched_kws = sum(1 for kw in doc_kws if kw in note_lower)
-            concept_coverage_pct = round((matched_kws / max(len(doc_kws), 1)) * 100, 1)
+            doc_kws_lower = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
+            matched_kws = sum(1 for kw in doc_kws_lower if kw in note_lower)
+            concept_coverage_pct = round((matched_kws / max(len(doc_kws_lower), 1)) * 100, 1)
 
-            # ৩. স্বয়ংক্রিয় Cross-Paper Connection (1-5) & Gap Identification (True/False)
             unique_docs_count = len(set(st.session_state.docs_viewed))
             cross_paper_connection = min(1 + unique_docs_count, 5)
             gap_keywords = ["gap", "limitation", "future", "challenge", "lack", "problem", "সীমাবদ্ধতা", "সমস্যা", "ভবিষ্যৎ"]
             gap_identified = any(gk in note_lower for gk in gap_keywords) or (word_count >= 35)
 
-            # ৪. স্বয়ংক্রিয় Assimilation Index % ও Quiz Score (0-10)
-            depth_pts = min((word_count / 35.0) * 40, 40)
-            concept_pts = (concept_coverage_pct / 100.0) * 40
-            explore_pts = min(len(st.session_state.clicked_concepts) * 5, 20) if is_exp else 10
-            assimilation_index_pct = round(min(depth_pts + concept_pts + explore_pts, 100.0), 2)
-            auto_quiz_score = round((assimilation_index_pct / 10.0), 1)
+            # Combined Assimilation Index % (50% from 5-Question Quiz + 50% from Synthesis Depth & Concept Coverage)
+            quiz_pct = (quiz_score_10 / 10.0) * 50.0
+            depth_pts = min((word_count / 35.0) * 25.0, 25.0)
+            concept_pts = (concept_coverage_pct / 100.0) * 25.0
+            assimilation_index_pct = round(min(quiz_pct + depth_pts + concept_pts, 100.0), 2)
             processing_efficiency = round(assimilation_index_pct / max((dwell_sec / 60.0), 0.1), 2)
 
-            # ৫. স্বয়ংক্রিয় NASA-TLX Sub-dimensions (1-5) & System Usability (SUS)
             rank_friction = min((st.session_state.selected_rank - 1) * 0.3, 1.5)
             query_friction = min(max(st.session_state.query_count - 1, 0) * 0.4, 1.5)
 
@@ -423,14 +480,11 @@ else:
             nasa_tlx_composite = round((tlx_mental_demand + tlx_temporal_demand + tlx_effort + tlx_frustration) / 4.0, 2)
             system_usability_sus = round(max(1.0, 5.0 - (nasa_tlx_composite * 0.45)), 2)
 
-            # ৬. স্বয়ংক্রিয় Think-Aloud / Behavioral Summary Note
             auto_behavioral_log = (
-                f"Auto-Log: Viewed {unique_docs_count} docs, {st.session_state.query_count} queries, "
-                f"Rank #{st.session_state.selected_rank}, Concepts explored: {len(st.session_state.clicked_concepts)}, "
-                f"PDF downloaded: {st.session_state.pdf_downloaded}."
+                f"Auto-Log: Quiz {quiz_score_10}/10, Viewed {unique_docs_count} docs, {st.session_state.query_count} queries, "
+                f"Rank #{st.session_state.selected_rank}, Concepts explored: {len(st.session_state.clicked_concepts)}."
             )
 
-            # সব কলামের পূর্ণাঙ্গ ডেটা (একটি সেলও ফাঁকা থাকবে না)
             payload = {
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "group": prof["group_short"],
@@ -461,7 +515,7 @@ else:
                 "tlx_frustration": tlx_frustration,
                 "nasa_tlx_composite": nasa_tlx_composite,
                 "system_usability_sus": system_usability_sus,
-                "quiz_score_10": auto_quiz_score,
+                "quiz_score_10": quiz_score_10,
                 "gap_identified": str(gap_identified),
                 "synthesis_word_count": word_count,
                 "concept_coverage_pct": concept_coverage_pct,
@@ -486,8 +540,6 @@ else:
                     st.warning(f"Google Sheet sync warning: {e}")
 
             if sheet_saved:
-                st.success(f"✅ All Columns Automatically Filled & Saved to Google Sheets! | Assimilation: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                st.success(f"✅ Saved to Google Sheets! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
             else:
-                st.success(f"✅ All Columns Automatically Filled Locally! | Assimilation: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
-    
-           
+                st.success(f"✅ Saved Locally! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
