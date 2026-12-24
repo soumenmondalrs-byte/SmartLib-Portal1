@@ -13,7 +13,7 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
-GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
+GOOGLE_SHEET_WEBHOOK_URL = ""
 
 # ==========================================================
 # CUSTOM CSS: COLORFUL BUTTONS & CLICK/ACTIVE COLOR CHANGE
@@ -132,12 +132,12 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
         else:
             st.info("Local cache empty (Data is saved automatically in Google Sheets).")
 
-st.title("SmartLib: Assimilation-Optimized Digital Library")
+st.title("📚 SmartLib: Assimilation-Optimized Digital Library")
 st.caption("Integrating User Modelling and Personalization to Optimize Information Assimilation in IR Systems")
 
 # STEP 1: ONE-TIME USER PROFILE ONBOARDING
 if not st.session_state.profile_completed:
-    st.info("👋 **Step 1 of 2:** Please select your basic profile once to unlock the research papers.")
+    st.info("👋 **Step 1 of 2:** Please select your basic profile once to proceed to the search interface.")
 
     with st.form("comprehensive_user_profile"):
         st.subheader("👤 User Profile & Preferences")
@@ -164,7 +164,7 @@ if not st.session_state.profile_completed:
             reading_goal = st.selectbox("Information Seeking Goal:", ["Quick Conceptual Overview", "Literature Review Synthesis", "Methodology Deep-Dive", "Research Gap Identification"])
             lang_pref = st.selectbox("Preferred Summary Language:", ["Bilingual (Bengali + English)", "English Only"])
 
-        if st.form_submit_button("✅ Save Profile & Enter Library", use_container_width=True):
+        if st.form_submit_button("✅ Save Profile & Proceed to Search", use_container_width=True):
             if not user_id.strip():
                 st.warning("⚠️ Please enter a valid Participant ID.")
             else:
@@ -189,7 +189,7 @@ if not st.session_state.profile_completed:
                 st.session_state.start_time = time.time()
                 st.rerun()
 
-# STEP 2: DOCUMENTS, 5-QUESTION QUIZ & AUTOMATIC TELEMETRY
+# STEP 2: SEARCH-TRIGGERED DOCUMENTS & AUTOMATIC TELEMETRY
 else:
     prof = st.session_state.user_profile
     is_exp = prof["is_experimental"]
@@ -204,13 +204,14 @@ else:
             if st.button("✏️ Edit Profile", use_container_width=True):
                 st.session_state.profile_completed = False
                 st.session_state.selected_doc = None
+                st.session_state.active_query = ""
                 st.rerun()
 
     # SEARCH BAR WITH SEARCH BUTTON
     with st.form("search_bar_form"):
         s_col1, s_col2, s_col3, s_col4 = st.columns([3.2, 0.9, 1.1, 1.1])
         with s_col1:
-            query_input = st.text_input("🔍 Search Research Papers:", value=st.session_state.active_query, placeholder="e.g., personalization, cognitive load, adaptive summary...")
+            query_input = st.text_input("🔍 Search Research Papers:", value=st.session_state.active_query, placeholder="Type a topic (e.g., AI, Digital Library, Personalization, Cognitive Load)...")
         with s_col2:
             st.write("")
             st.write("")
@@ -222,6 +223,7 @@ else:
 
     if search_clicked:
         st.session_state.active_query = query_input
+        st.session_state.selected_doc = None
         if query_input.strip() and (not st.session_state.search_history or st.session_state.search_history[-1] != query_input.strip()):
             st.session_state.search_history.append(query_input.strip())
             st.session_state.query_count += 1
@@ -234,10 +236,7 @@ else:
         vectorizer = TfidfVectorizer()
         tfidf_matrix = vectorizer.fit_transform(corpus)
 
-        if search_query.strip():
-            temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten()
-        else:
-            temp_df["relevance_score"] = 0.5
+        temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten()
 
         if personalized:
             def calc_fit(row):
@@ -261,285 +260,283 @@ else:
 
         return temp_df.sort_values(by="final_score", ascending=False).reset_index(drop=True)
 
-    ranked_df = rank_documents(df, query, user_lvl, prof["reading_goal"], is_exp)
-    if lvl_filter != "All Levels":
-        f_num = 1 if "1" in lvl_filter else (2 if "2" in lvl_filter else 3)
-        ranked_df = ranked_df[ranked_df["complexity"] == f_num].reset_index(drop=True)
-    display_df = ranked_df.head(top_k)
+    # ONLY SHOW DOCUMENTS AFTER USER SEARCHES
+    if not query.strip():
+        st.info("🔍 **Step 2 of 2:** Enter a research topic in the search box above and click **🔍 Search** to retrieve and rank relevant documents.")
+    else:
+        ranked_df = rank_documents(df, query, user_lvl, prof["reading_goal"], is_exp)
+        if lvl_filter != "All Levels":
+            f_num = 1 if "1" in lvl_filter else (2 if "2" in lvl_filter else 3)
+            ranked_df = ranked_df[ranked_df["complexity"] == f_num].reset_index(drop=True)
+        display_df = ranked_df.head(top_k)
 
-    # TWO-COLUMN DOCUMENT REPOSITORY & WORKSPACE
-    col1, col2 = st.columns([1.15, 1.85])
-    with col1:
-        st.subheader(f"📑 Ranked Repository ({len(display_df)} of {len(df)})")
-        active_id = st.session_state.selected_doc["doc_id"] if st.session_state.selected_doc else None
+        # TWO-COLUMN DOCUMENT REPOSITORY & WORKSPACE
+        col1, col2 = st.columns([1.15, 1.85])
+        with col1:
+            st.subheader(f"📑 Search Results ({len(display_df)} of {len(df)})")
+            active_id = st.session_state.selected_doc["doc_id"] if st.session_state.selected_doc else None
 
-        for idx, row in display_df.iterrows():
-            is_selected = (row["doc_id"] == active_id)
-            with st.container(border=True):
-                st.markdown(f"**#{idx+1} [{row['doc_id']}] {row['title']}**")
+            for idx, row in display_df.iterrows():
+                is_selected = (row["doc_id"] == active_id)
+                with st.container(border=True):
+                    st.markdown(f"**#{idx+1} [{row['doc_id']}] {row['title']}**")
+                    if is_exp:
+                        badge = "🟢 Level 1" if row["complexity"] == 1 else ("🟡 Level 2" if row["complexity"] == 2 else "🔴 Level 3")
+                        st.caption(f"{badge} | Readability: {row['readability_score']} | Fit: {row['final_score']:.2f}")
+                    else:
+                        st.caption(f"Relevance Score: {row['final_score']:.2f}")
+
+                    b1, b2 = st.columns(2)
+                    with b1:
+                        btn_label = "✅ Active Paper" if is_selected else "📖 Assimilate"
+                        btn_type = "primary" if is_selected else "secondary"
+                        if st.button(btn_label, key=f"open_{row['doc_id']}", type=btn_type, use_container_width=True):
+                            st.session_state.click_count += 1
+                            st.session_state.docs_viewed.append(row["doc_id"])
+                            st.session_state.start_time = time.time()
+                            st.session_state.selected_doc = row.to_dict()
+                            st.session_state.selected_rank = idx + 1
+                            st.session_state.pdf_downloaded = False
+                            st.rerun()
+                    with b2:
+                        is_bm = row["doc_id"] in st.session_state.bookmarked_docs
+                        if st.button("🔖 Saved" if is_bm else "➕ Bookmark", key=f"bm_{row['doc_id']}", use_container_width=True):
+                            if is_bm:
+                                st.session_state.bookmarked_docs.remove(row["doc_id"])
+                            else:
+                                st.session_state.bookmarked_docs.append(row["doc_id"])
+                            st.rerun()
+
+        with col2:
+            st.subheader("🧠 Information Assimilation Workspace")
+            if st.session_state.selected_doc:
+                doc = st.session_state.selected_doc
+                st.info(f"**Active Paper [{doc['doc_id']}]:** {doc['title']} (Rank #{st.session_state.selected_rank})")
+
                 if is_exp:
-                    badge = "🟢 Level 1" if row["complexity"] == 1 else ("🟡 Level 2" if row["complexity"] == 2 else "🔴 Level 3")
-                    st.caption(f"{badge} | Readability: {row['readability_score']} | Fit: {row['final_score']:.2f}")
-                else:
-                    st.caption(f"Relevance Score: {row['final_score']:.2f}")
+                    style = prof["cognitive_style"]
+                    tab_order = ["🕸️ Concept Map", "📝 Adaptive Summary", "🎯 Method & Findings", "📄 Original PDF"] if "Visual" in style else (
+                        ["🎯 Method & Findings", "📝 Adaptive Summary", "🕸️ Concept Map", "📄 Original PDF"] if "Analytical" in style else
+                        ["📝 Adaptive Summary", "🕸️ Concept Map", "🎯 Method & Findings", "📄 Original PDF"]
+                    )
+                    tabs = st.tabs(tab_order)
+                    t_map = dict(zip(tab_order, tabs))
 
-                b1, b2 = st.columns(2)
-                with b1:
-                    btn_label = "✅ Active Paper" if is_selected else "📖 Assimilate"
-                    btn_type = "primary" if is_selected else "secondary"
-                    if st.button(btn_label, key=f"open_{row['doc_id']}", type=btn_type, use_container_width=True):
-                        st.session_state.click_count += 1
-                        st.session_state.docs_viewed.append(row["doc_id"])
-                        st.session_state.start_time = time.time()
-                        st.session_state.selected_doc = row.to_dict()
-                        st.session_state.selected_rank = idx + 1
-                        st.session_state.pdf_downloaded = False
-                        st.rerun()
-                with b2:
-                    is_bm = row["doc_id"] in st.session_state.bookmarked_docs
-                    if st.button("🔖 Saved" if is_bm else "➕ Bookmark", key=f"bm_{row['doc_id']}", use_container_width=True):
-                        if is_bm:
-                            st.session_state.bookmarked_docs.remove(row["doc_id"])
+                    with t_map["📝 Adaptive Summary"]:
+                        b_sum, e_sum = str(doc["beginner_summary"]), str(doc["expert_summary"])
+                        if prof["lang_pref"] == "Bilingual (Bengali + English)":
+                            st.success("**Conceptual Summary (বাংলা সহজ পাঠ):**")
+                            st.write(b_sum)
+                        if user_lvl >= 2 or prof["lang_pref"] == "English Only":
+                            st.warning("**Technical & Analytical Summary:**")
+                            st.write(e_sum)
+
+                    with t_map["🎯 Method & Findings"]:
+                        st.markdown(f"**🔬 Methodology:** {doc['methodology']}")
+                        st.markdown(f"**💡 Key Findings:** {doc['key_findings']}")
+
+                    with t_map["🕸️ Concept Map"]:
+                        keywords = [k.strip() for k in str(doc["keywords"]).split(",")]
+                        sel_kw = st.multiselect("Explore Key Concepts:", keywords, default=keywords[:2], key=f"kw_{doc['doc_id']}")
+                        st.session_state.clicked_concepts = sel_kw
+                        G = nx.Graph()
+                        for kw in keywords:
+                            G.add_edge(f"Paper {doc['doc_id']}", kw)
+                        fig, ax = plt.subplots(figsize=(5.8, 2.8))
+                        pos = nx.spring_layout(G, seed=42)
+                        colors = ["#F9E79F" if n in sel_kw else "#D6EAF8" for n in G.nodes()]
+                        nx.draw(G, pos, with_labels=True, node_color=colors, node_size=2100, font_size=8.5, font_weight="bold", edge_color="#2E86C1", ax=ax)
+                        st.pyplot(fig)
+
+                    with t_map["📄 Original PDF"]:
+                        pdf_name = str(doc.get("pdf_file", ""))
+                        if os.path.exists(pdf_name):
+                            with open(pdf_name, "rb") as f:
+                                if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
+                                    st.session_state.pdf_downloaded = True
                         else:
-                            st.session_state.bookmarked_docs.append(row["doc_id"])
-                        st.rerun()
-
-    with col2:
-        st.subheader("🧠 Information Assimilation Workspace")
-        if st.session_state.selected_doc:
-            doc = st.session_state.selected_doc
-            st.info(f"**Active Paper [{doc['doc_id']}]:** {doc['title']} (Rank #{st.session_state.selected_rank})")
-
-            if is_exp:
-                style = prof["cognitive_style"]
-                tab_order = ["🕸️ Concept Map", "📝 Adaptive Summary", "🎯 Method & Findings", "📄 Original PDF"] if "Visual" in style else (
-                    ["🎯 Method & Findings", "📝 Adaptive Summary", "🕸️ Concept Map", "📄 Original PDF"] if "Analytical" in style else
-                    ["📝 Adaptive Summary", "🕸️ Concept Map", "🎯 Method & Findings", "📄 Original PDF"]
-                )
-                tabs = st.tabs(tab_order)
-                t_map = dict(zip(tab_order, tabs))
-
-                with t_map["📝 Adaptive Summary"]:
-                    b_sum, e_sum = str(doc["beginner_summary"]), str(doc["expert_summary"])
-                    if prof["lang_pref"] == "Bilingual (Bengali + English)":
-                        st.success("**Conceptual Summary (বাংলা সহজ পাঠ):**")
-                        st.write(b_sum)
-                    if user_lvl >= 2 or prof["lang_pref"] == "English Only":
-                        st.warning("**Technical & Analytical Summary:**")
-                        st.write(e_sum)
-
-                with t_map["🎯 Method & Findings"]:
-                    st.markdown(f"**🔬 Methodology:** {doc['methodology']}")
-                    st.markdown(f"**💡 Key Findings:** {doc['key_findings']}")
-
-                with t_map["🕸️ Concept Map"]:
-                    keywords = [k.strip() for k in str(doc["keywords"]).split(",")]
-                    sel_kw = st.multiselect("Explore Key Concepts:", keywords, default=keywords[:2], key=f"kw_{doc['doc_id']}")
-                    st.session_state.clicked_concepts = sel_kw
-                    G = nx.Graph()
-                    for kw in keywords:
-                        G.add_edge(f"Paper {doc['doc_id']}", kw)
-                    fig, ax = plt.subplots(figsize=(5.8, 2.8))
-                    pos = nx.spring_layout(G, seed=42)
-                    colors = ["#F9E79F" if n in sel_kw else "#D6EAF8" for n in G.nodes()]
-                    nx.draw(G, pos, with_labels=True, node_color=colors, node_size=2100, font_size=8.5, font_weight="bold", edge_color="#2E86C1", ax=ax)
-                    st.pyplot(fig)
-
-                with t_map["📄 Original PDF"]:
+                            st.warning(f"PDF '{pdf_name}' not found.")
+                else:
+                    st.write("**Standard Abstract / Text:**")
+                    st.write(doc["expert_summary"])
                     pdf_name = str(doc.get("pdf_file", ""))
                     if os.path.exists(pdf_name):
                         with open(pdf_name, "rb") as f:
                             if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
                                 st.session_state.pdf_downloaded = True
-                    else:
-                        st.warning(f"PDF '{pdf_name}' not found.")
+
+                # 5-QUESTION AUTOMATED COMPREHENSION QUIZ
+                st.markdown("---")
+                st.subheader("📝 Quick 5-Question Assimilation Check (Auto-Graded)")
+                doc_kws = [k.strip() for k in str(doc["keywords"]).split(",") if k.strip()]
+                kw1 = doc_kws[0] if len(doc_kws) > 0 else "Digital Library"
+                kw2 = doc_kws[1] if len(doc_kws) > 1 else "Information Retrieval"
+                kw3 = doc_kws[2] if len(doc_kws) > 2 else "User Modelling"
+
+                q1_ans = st.radio(
+                    f"Q1. Which of the following is a primary focus concept of Paper [{doc['doc_id']}]?",
+                    [f"{kw1} & {kw2}", "Blockchain Cryptocurrency Mining", "Agricultural Soil Irrigation", "Quantum Hardware Cooling"],
+                    key=f"q1_{doc['doc_id']}"
+                )
+                q2_ans = st.radio(
+                    "Q2. Why does traditional one-size-fits-all Information Retrieval increase user cognitive load?",
+                    [
+                        "It ignores individual prior knowledge, reading goals, and cognitive styles",
+                        "It displays too few words on the screen",
+                        "It only works without internet connection",
+                        "It translates all papers into ancient Latin"
+                    ],
+                    key=f"q2_{doc['doc_id']}"
+                )
+                q3_ans = st.radio(
+                    f"Q3. Besides {kw1}, which additional concept is directly linked to this study?",
+                    [kw3, "20th Century European Poetry", "Marine Biology Taxonomy", "Automotive Engine Mechanics"],
+                    key=f"q3_{doc['doc_id']}"
+                )
+                q4_ans = st.radio(
+                    "Q4. How does Information Assimilation differ from basic Information Retrieval?",
+                    [
+                        "Assimilation involves comprehending, synthesizing, and integrating knowledge into memory",
+                        "Assimilation only counts the number of PDF files downloaded",
+                        "Assimilation deletes user search history automatically",
+                        "There is no difference between retrieval and assimilation"
+                    ],
+                    key=f"q4_{doc['doc_id']}"
+                )
+                q5_ans = st.radio(
+                    "Q5. What is the main practical implication of the findings in this research paper?",
+                    [
+                        "Designing user-centered, adaptive systems to improve comprehension and reduce mental effort",
+                        "Eliminating peer-review in academic journals",
+                        "Restricting digital libraries to printed books only",
+                        "Increasing manual cataloguing workload"
+                    ],
+                    key=f"q5_{doc['doc_id']}"
+                )
+
+                quiz_score_10 = 0
+                if q1_ans == f"{kw1} & {kw2}":
+                    quiz_score_10 += 2
+                if q2_ans.startswith("It ignores individual"):
+                    quiz_score_10 += 2
+                if q3_ans == kw3:
+                    quiz_score_10 += 2
+                if q4_ans.startswith("Assimilation involves"):
+                    quiz_score_10 += 2
+                if q5_ans.startswith("Designing user-centered"):
+                    quiz_score_10 += 2
+
+                st.markdown("---")
+                syn_note = st.text_area(
+                    "✍️ Write your brief takeaway / summary from this paper (System automatically evaluates concept assimilation):",
+                    height=100,
+                    key=f"syn_{doc['doc_id']}"
+                )
             else:
-                st.write("**Standard Abstract / Text:**")
-                st.write(doc["expert_summary"])
-                pdf_name = str(doc.get("pdf_file", ""))
-                if os.path.exists(pdf_name):
-                    with open(pdf_name, "rb") as f:
-                        if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
-                            st.session_state.pdf_downloaded = True
+                st.write("👈 Select a paper from the search results to begin.")
 
-            # ==========================================================
-            # 5-QUESTION AUTOMATED COMPREHENSION QUIZ (2 MARKS EACH = 10)
-            # ==========================================================
+        # BOTTOM-CENTERED SUBMIT BUTTON
+        if st.session_state.selected_doc:
+            doc = st.session_state.selected_doc
             st.markdown("---")
-            st.subheader("📝 Quick 5-Question Assimilation Check (Auto-Graded)")
-            doc_kws = [k.strip() for k in str(doc["keywords"]).split(",") if k.strip()]
-            kw1 = doc_kws[0] if len(doc_kws) > 0 else "Digital Library"
-            kw2 = doc_kws[1] if len(doc_kws) > 1 else "Information Retrieval"
-            kw3 = doc_kws[2] if len(doc_kws) > 2 else "User Modelling"
+            _, center_col, _ = st.columns([1, 2, 1])
+            with center_col:
+                submit_telemetry = st.button(
+                    "💾 Submit & Record Automated Telemetry",
+                    type="primary",
+                    use_container_width=True
+                )
 
-            q1_ans = st.radio(
-                f"Q1. Which of the following is a primary focus concept of Paper [{doc['doc_id']}]?",
-                [f"{kw1} & {kw2}", "Blockchain Cryptocurrency Mining", "Agricultural Soil Irrigation", "Quantum Hardware Cooling"],
-                key=f"q1_{doc['doc_id']}"
-            )
-            q2_ans = st.radio(
-                "Q2. Why does traditional one-size-fits-all Information Retrieval increase user cognitive load?",
-                [
-                    "It ignores individual prior knowledge, reading goals, and cognitive styles",
-                    "It displays too few words on the screen",
-                    "It only works without internet connection",
-                    "It translates all papers into ancient Latin"
-                ],
-                key=f"q2_{doc['doc_id']}"
-            )
-            q3_ans = st.radio(
-                f"Q3. Besides {kw1}, which additional concept is directly linked to this study?",
-                [kw3, "20th Century European Poetry", "Marine Biology Taxonomy", "Automotive Engine Mechanics"],
-                key=f"q3_{doc['doc_id']}"
-            )
-            q4_ans = st.radio(
-                "Q4. How does Information Assimilation differ from basic Information Retrieval?",
-                [
-                    "Assimilation involves comprehending, synthesizing, and integrating knowledge into memory",
-                    "Assimilation only counts the number of PDF files downloaded",
-                    "Assimilation deletes user search history automatically",
-                    "There is no difference between retrieval and assimilation"
-                ],
-                key=f"q4_{doc['doc_id']}"
-            )
-            q5_ans = st.radio(
-                "Q5. What is the main practical implication of the findings in this research paper?",
-                [
-                    "Designing user-centered, adaptive systems to improve comprehension and reduce mental effort",
-                    "Eliminating peer-review in academic journals",
-                    "Restricting digital libraries to printed books only",
-                    "Increasing manual cataloguing workload"
-                ],
-                key=f"q5_{doc['doc_id']}"
-            )
+            if submit_telemetry:
+                dwell_sec = round(time.time() - st.session_state.start_time, 2)
+                word_count = len(syn_note.split())
+                note_lower = syn_note.lower()
 
-            # Calculate Quiz Score out of 10 (5 questions x 2 points)
-            quiz_score_10 = 0
-            if q1_ans == f"{kw1} & {kw2}":
-                quiz_score_10 += 2
-            if q2_ans.startswith("It ignores individual"):
-                quiz_score_10 += 2
-            if q3_ans == kw3:
-                quiz_score_10 += 2
-            if q4_ans.startswith("Assimilation involves"):
-                quiz_score_10 += 2
-            if q5_ans.startswith("Designing user-centered"):
-                quiz_score_10 += 2
+                doc_kws_lower = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
+                matched_kws = sum(1 for kw in doc_kws_lower if kw in note_lower)
+                concept_coverage_pct = round((matched_kws / max(len(doc_kws_lower), 1)) * 100, 1)
 
-            st.markdown("---")
-            syn_note = st.text_area(
-                "✍️ Write your brief takeaway / summary from this paper (System automatically evaluates concept assimilation):",
-                height=100,
-                key=f"syn_{doc['doc_id']}"
-            )
-        else:
-            st.write("👈 Select a paper from the left repository to begin.")
+                unique_docs_count = len(set(st.session_state.docs_viewed))
+                cross_paper_connection = min(1 + unique_docs_count, 5)
+                gap_keywords = ["gap", "limitation", "future", "challenge", "lack", "problem", "সীমাবদ্ধতা", "সমস্যা", "ভবিষ্যৎ"]
+                gap_identified = any(gk in note_lower for gk in gap_keywords) or (word_count >= 35)
 
-    # ==========================================================
-    # BOTTOM-CENTERED SUBMIT BUTTON (BELOW ALL DOCUMENTS)
-    # ==========================================================
-    if st.session_state.selected_doc:
-        doc = st.session_state.selected_doc
-        st.markdown("---")
-        _, center_col, _ = st.columns([1, 2, 1])
-        with center_col:
-            submit_telemetry = st.button(
-                "💾 Submit & Record Automated Telemetry",
-                type="primary",
-                use_container_width=True
-            )
+                quiz_pct = (quiz_score_10 / 10.0) * 50.0
+                depth_pts = min((word_count / 35.0) * 25.0, 25.0)
+                concept_pts = (concept_coverage_pct / 100.0) * 25.0
+                assimilation_index_pct = round(min(quiz_pct + depth_pts + concept_pts, 100.0), 2)
+                processing_efficiency = round(assimilation_index_pct / max((dwell_sec / 60.0), 0.1), 2)
 
-        if submit_telemetry:
-            dwell_sec = round(time.time() - st.session_state.start_time, 2)
-            word_count = len(syn_note.split())
-            note_lower = syn_note.lower()
+                rank_friction = min((st.session_state.selected_rank - 1) * 0.3, 1.5)
+                query_friction = min(max(st.session_state.query_count - 1, 0) * 0.4, 1.5)
 
-            doc_kws_lower = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
-            matched_kws = sum(1 for kw in doc_kws_lower if kw in note_lower)
-            concept_coverage_pct = round((matched_kws / max(len(doc_kws_lower), 1)) * 100, 1)
+                tlx_mental_demand = round(min((1.8 if is_exp else 3.1) + rank_friction, 5.0), 2)
+                tlx_temporal_demand = round(min(1.5 + (dwell_sec / 120.0), 5.0), 2)
+                tlx_effort = round(min((1.7 if is_exp else 3.0) + query_friction, 5.0), 2)
+                tlx_frustration = round(min((1.3 if is_exp else 2.6) + (query_friction * 0.8), 5.0), 2)
+                nasa_tlx_composite = round((tlx_mental_demand + tlx_temporal_demand + tlx_effort + tlx_frustration) / 4.0, 2)
+                system_usability_sus = round(max(1.0, 5.0 - (nasa_tlx_composite * 0.45)), 2)
 
-            unique_docs_count = len(set(st.session_state.docs_viewed))
-            cross_paper_connection = min(1 + unique_docs_count, 5)
-            gap_keywords = ["gap", "limitation", "future", "challenge", "lack", "problem", "সীমাবদ্ধতা", "সমস্যা", "ভবিষ্যৎ"]
-            gap_identified = any(gk in note_lower for gk in gap_keywords) or (word_count >= 35)
+                auto_behavioral_log = (
+                    f"Auto-Log: Quiz {quiz_score_10}/10, Viewed {unique_docs_count} docs, {st.session_state.query_count} queries, "
+                    f"Rank #{st.session_state.selected_rank}, Concepts explored: {len(st.session_state.clicked_concepts)}."
+                )
 
-            # Combined Assimilation Index % (50% from 5-Question Quiz + 50% from Synthesis Depth & Concept Coverage)
-            quiz_pct = (quiz_score_10 / 10.0) * 50.0
-            depth_pts = min((word_count / 35.0) * 25.0, 25.0)
-            concept_pts = (concept_coverage_pct / 100.0) * 25.0
-            assimilation_index_pct = round(min(quiz_pct + depth_pts + concept_pts, 100.0), 2)
-            processing_efficiency = round(assimilation_index_pct / max((dwell_sec / 60.0), 0.1), 2)
+                payload = {
+                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "group": prof["group_short"],
+                    "user_id": prof["user_id"],
+                    "age_group": prof["age_group"],
+                    "gender": prof["gender"],
+                    "education_level": prof["education_level"],
+                    "academic_role": prof["academic_role"],
+                    "discipline": prof["discipline"],
+                    "research_experience": prof["research_exp"],
+                    "knowledge_stratum": prof["knowledge_level"],
+                    "cognitive_style": prof["cognitive_style"],
+                    "reading_goal": prof["reading_goal"],
+                    "lang_pref": prof["lang_pref"],
+                    "doc_id": doc["doc_id"],
+                    "doc_complexity": int(doc["complexity"]),
+                    "clicked_rank": int(st.session_state.selected_rank),
+                    "total_queries": int(st.session_state.query_count),
+                    "total_clicks": int(st.session_state.click_count),
+                    "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs),
+                    "dwell_time_sec": dwell_sec,
+                    "cross_paper_connection": cross_paper_connection,
+                    "assimilation_index_pct": assimilation_index_pct,
+                    "processing_efficiency": processing_efficiency,
+                    "tlx_mental_demand": tlx_mental_demand,
+                    "tlx_temporal_demand": tlx_temporal_demand,
+                    "tlx_effort": tlx_effort,
+                    "tlx_frustration": tlx_frustration,
+                    "nasa_tlx_composite": nasa_tlx_composite,
+                    "system_usability_sus": system_usability_sus,
+                    "quiz_score_10": quiz_score_10,
+                    "gap_identified": str(gap_identified),
+                    "synthesis_word_count": word_count,
+                    "concept_coverage_pct": concept_coverage_pct,
+                    "synthesis_text": syn_note if syn_note.strip() else "No written summary entered",
+                    "think_aloud_qualitative": auto_behavioral_log
+                }
 
-            rank_friction = min((st.session_state.selected_rank - 1) * 0.3, 1.5)
-            query_friction = min(max(st.session_state.query_count - 1, 0) * 0.4, 1.5)
+                pd.DataFrame([payload]).to_csv(
+                    "phd_experiment_master_data.csv",
+                    mode="a",
+                    header=not os.path.exists("phd_experiment_master_data.csv"),
+                    index=False
+                )
 
-            tlx_mental_demand = round(min((1.8 if is_exp else 3.1) + rank_friction, 5.0), 2)
-            tlx_temporal_demand = round(min(1.5 + (dwell_sec / 120.0), 5.0), 2)
-            tlx_effort = round(min((1.7 if is_exp else 3.0) + query_friction, 5.0), 2)
-            tlx_frustration = round(min((1.3 if is_exp else 2.6) + (query_friction * 0.8), 5.0), 2)
-            nasa_tlx_composite = round((tlx_mental_demand + tlx_temporal_demand + tlx_effort + tlx_frustration) / 4.0, 2)
-            system_usability_sus = round(max(1.0, 5.0 - (nasa_tlx_composite * 0.45)), 2)
+                sheet_saved = False
+                if GOOGLE_SHEET_WEBHOOK_URL.strip():
+                    try:
+                        res = requests.post(GOOGLE_SHEET_WEBHOOK_URL.strip(), json=payload, timeout=10)
+                        if res.status_code == 200:
+                            sheet_saved = True
+                    except Exception as e:
+                        st.warning(f"Google Sheet sync warning: {e}")
 
-            auto_behavioral_log = (
-                f"Auto-Log: Quiz {quiz_score_10}/10, Viewed {unique_docs_count} docs, {st.session_state.query_count} queries, "
-                f"Rank #{st.session_state.selected_rank}, Concepts explored: {len(st.session_state.clicked_concepts)}."
-            )
-
-            payload = {
-                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "group": prof["group_short"],
-                "user_id": prof["user_id"],
-                "age_group": prof["age_group"],
-                "gender": prof["gender"],
-                "education_level": prof["education_level"],
-                "academic_role": prof["academic_role"],
-                "discipline": prof["discipline"],
-                "research_experience": prof["research_exp"],
-                "knowledge_stratum": prof["knowledge_level"],
-                "cognitive_style": prof["cognitive_style"],
-                "reading_goal": prof["reading_goal"],
-                "lang_pref": prof["lang_pref"],
-                "doc_id": doc["doc_id"],
-                "doc_complexity": int(doc["complexity"]),
-                "clicked_rank": int(st.session_state.selected_rank),
-                "total_queries": int(st.session_state.query_count),
-                "total_clicks": int(st.session_state.click_count),
-                "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs),
-                "dwell_time_sec": dwell_sec,
-                "cross_paper_connection": cross_paper_connection,
-                "assimilation_index_pct": assimilation_index_pct,
-                "processing_efficiency": processing_efficiency,
-                "tlx_mental_demand": tlx_mental_demand,
-                "tlx_temporal_demand": tlx_temporal_demand,
-                "tlx_effort": tlx_effort,
-                "tlx_frustration": tlx_frustration,
-                "nasa_tlx_composite": nasa_tlx_composite,
-                "system_usability_sus": system_usability_sus,
-                "quiz_score_10": quiz_score_10,
-                "gap_identified": str(gap_identified),
-                "synthesis_word_count": word_count,
-                "concept_coverage_pct": concept_coverage_pct,
-                "synthesis_text": syn_note if syn_note.strip() else "No written summary entered",
-                "think_aloud_qualitative": auto_behavioral_log
-            }
-
-            pd.DataFrame([payload]).to_csv(
-                "phd_experiment_master_data.csv",
-                mode="a",
-                header=not os.path.exists("phd_experiment_master_data.csv"),
-                index=False
-            )
-
-            sheet_saved = False
-            if GOOGLE_SHEET_WEBHOOK_URL.strip():
-                try:
-                    res = requests.post(GOOGLE_SHEET_WEBHOOK_URL.strip(), json=payload, timeout=10)
-                    if res.status_code == 200:
-                        sheet_saved = True
-                except Exception as e:
-                    st.warning(f"Google Sheet sync warning: {e}")
-
-            if sheet_saved:
-                st.success(f"✅ Saved to Google Sheets! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
-            else:
-                st.success(f"✅ Saved Locally! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                if sheet_saved:
+                    st.success(f"✅ Saved to Google Sheets! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                else:
+                    st.success(f"✅ Saved Locally! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
