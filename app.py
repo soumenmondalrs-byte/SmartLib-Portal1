@@ -15,6 +15,59 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 GOOGLE_SHEET_WEBHOOK_URL = ""
 
+# ==========================================================
+# CUSTOM CSS: COLORFUL BUTTONS & FIXED BOTTOM FOOTER BAR
+# ==========================================================
+st.markdown("""
+<style>
+    /* Primary & Form Submit Buttons (Vibrant Indigo-Blue Gradient) */
+    div.stButton > button, div.stFormSubmitButton > button {
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+        color: #FFFFFF !important;
+        border: none;
+        border-radius: 8px;
+        padding: 0.5rem 1rem;
+        font-weight: 600;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+        transition: all 0.2s ease-in-out;
+    }
+    div.stButton > button:hover, div.stFormSubmitButton > button:hover {
+        background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Download Buttons (Teal Accent) */
+    div.stDownloadButton > button {
+        background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+        color: #FFFFFF !important;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+    div.stDownloadButton > button:hover {
+        background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
+    }
+
+    /* Fixed Bottom Footer Bar */
+    .fixed-footer-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: #F8FAFC;
+        border-top: 2px solid #CBD5E1;
+        padding: 10px 24px;
+        z-index: 999;
+        box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+    }
+    /* Add bottom padding to main block so content is not hidden behind footer */
+    .block-container {
+        padding-bottom: 95px !important;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 # LOAD DOCUMENT REPOSITORY
 if not os.path.exists("documents.csv"):
     st.error("⚠️ 'documents.csv' file not found! Please upload it to your GitHub repository.")
@@ -192,7 +245,7 @@ else:
                 st.session_state.selected_doc = None
                 st.rerun()
 
-    # SEARCH BAR WITH EXPLICIT SEARCH BUTTON (NO "PRESS ENTER" MESSAGE)
+    # SEARCH BAR WITH SEARCH BUTTON
     with st.form("search_bar_form"):
         s_col1, s_col2, s_col3, s_col4 = st.columns([3.2, 0.9, 1.1, 1.1])
         with s_col1:
@@ -214,7 +267,6 @@ else:
 
     query = st.session_state.active_query
 
-    # FIXED RANKING ENGINE
     def rank_documents(dataframe, search_query, target_level, goal, personalized):
         temp_df = dataframe.copy()
         corpus = temp_df["title"].fillna("") + " " + temp_df["keywords"].fillna("") + " " + temp_df["expert_summary"].fillna("")
@@ -361,7 +413,43 @@ else:
             syn_note = st.text_area("✍️ Synthesis Summary & Takeaways:", height=85, key=f"syn_{doc['doc_id']}")
             ta_note = st.text_area("🗣️ Think-Aloud / Qualitative Reflection:", height=60, key=f"ta_{doc['doc_id']}")
 
-            if st.button("💾 Submit & Record Complete Experiment Telemetry", use_container_width=True):
+            # ==========================================================
+            # FIXED BOTTOM FOOTER BAR WITH COLORFUL SUBMIT BUTTON
+            # ==========================================================
+            st.markdown("""
+            <style>
+                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) {
+                    position: fixed;
+                    bottom: 0;
+                    left: 0;
+                    width: 100%;
+                    background: linear-gradient(90deg, #F1F5F9 0%, #E2E8F0 100%);
+                    border-top: 2px solid #94A3B8;
+                    padding: 10px 28px;
+                    z-index: 9999;
+                    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.12);
+                }
+                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) div.stButton > button {
+                    background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+                    font-size: 16px !important;
+                    padding: 0.6rem 1.2rem !important;
+                    box-shadow: 0 3px 10px rgba(5, 150, 105, 0.35) !important;
+                }
+                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) div.stButton > button:hover {
+                    background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
+                }
+            </style>
+            """, unsafe_allow_html=True)
+
+            with st.container():
+                st.markdown('<span id="footer-anchor"></span>', unsafe_allow_html=True)
+                f_col1, f_col2 = st.columns([2.5, 2])
+                with f_col1:
+                    st.markdown(f"📌 **Ready to Submit:** User `{prof['user_id']}` | Active Paper: **[{doc['doc_id']}]**")
+                with f_col2:
+                    submit_telemetry = st.button("💾 Submit & Record Complete Experiment Telemetry", use_container_width=True)
+
+            if submit_telemetry:
                 dwell_sec = round(time.time() - st.session_state.start_time, 2)
                 nasa_tlx_composite = round((tlx_mental + tlx_temporal + tlx_effort + tlx_frustration) / 4.0, 2)
                 assimilation_index = round(((post_knowledge + concept_clarity + cross_connection) / 15.0) * 100, 2)
@@ -411,8 +499,10 @@ else:
                         st.warning(f"Google Sheet sync warning: {e}")
 
                 if sheet_saved:
+                    st.toast(f"✅ Saved to Google Sheets! Assimilation: {assimilation_index}%")
                     st.success(f"✅ Permanently Saved to Google Sheets! | ID: `{prof['user_id']}` | Assimilation Index: **{assimilation_index}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
                 else:
+                    st.toast(f"✅ Saved locally! Assimilation: {assimilation_index}%")
                     st.success(f"✅ Saved locally! (Paste your Google Script URL on line 16 for cloud sync) | Assimilation: **{assimilation_index}%**")
         else:
             st.write("👈 Select a paper from the left repository to begin.")
