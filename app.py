@@ -13,7 +13,7 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
-GOOGLE_SHEET_WEBHOOK_URL = ""
+GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
 
 # ==========================================================
 # CUSTOM CSS: COLORFUL BUTTONS & CLICK/ACTIVE COLOR CHANGE
