@@ -2,13 +2,19 @@ import streamlit as st
 import pandas as pd
 import time
 import os
+import io
+import urllib.parse
 import requests
 import networkx as nx
 import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from pptx import Presentation
+from pptx.util import Inches, Pt
+from gtts import gTTS
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
+st.set_page_config(page_title="SmartLib Multimodal PhD Portal", layout="wide")
 
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
@@ -47,9 +53,6 @@ st.markdown("""
         padding: 0.65rem 1.2rem !important;
         box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35) !important;
     }
-    div.stButton > button[kind="primary"]:hover {
-        background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
-    }
     div.stDownloadButton > button {
         background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
         color: #FFFFFF !important;
@@ -81,7 +84,9 @@ defaults = {
     "docs_viewed": [],
     "bookmarked_docs": [],
     "clicked_concepts": [],
+    "multimodal_aids_used": [],
     "pdf_downloaded": False,
+    "ppt_downloaded": False,
     "start_time": time.time(),
     "selected_doc": None,
     "selected_rank": 0,
@@ -90,6 +95,67 @@ defaults = {
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
+
+# ==========================================================
+# HELPER FUNCTIONS: PPT GENERATOR & VISUAL DIAGRAM
+# ==========================================================
+def generate_ppt_bytes(doc_row):
+    prs = Presentation()
+    # Slide 1: Title Slide
+    slide1 = prs.slides.add_slide(prs.slide_layouts[0])
+    slide1.shapes.title.text = str(doc_row["title"])
+    slide1.placeholders[1].text = f"Document ID: {doc_row['doc_id']} | SmartLib Assimilation Deck\nKeywords: {doc_row['keywords']}"
+
+    # Slide 2: Core Concept & Main Points
+    slide2 = prs.slides.add_slide(prs.slide_layouts[1])
+    slide2.shapes.title.text = "Core Concept & Main Points"
+    tf2 = slide2.placeholders[1].text_frame
+    tf2.text = "Key Concepts: " + str(doc_row["keywords"])
+    for sentence in str(doc_row["expert_summary"]).split(".")[:3]:
+        if sentence.strip():
+            p = tf2.add_paragraph()
+            p.text = "• " + sentence.strip() + "."
+            p.font.size = Pt(16)
+
+    # Slide 3: Methodology & Key Findings
+    slide3 = prs.slides.add_slide(prs.slide_layouts[1])
+    slide3.shapes.title.text = "Methodology & Key Findings"
+    tf3 = slide3.placeholders[1].text_frame
+    tf3.text = "Methodology: " + str(doc_row["methodology"])
+    p_find = tf3.add_paragraph()
+    p_find.text = "Key Findings: " + str(doc_row["key_findings"])
+    p_find.font.size = Pt(16)
+
+    ppt_io = io.BytesIO()
+    prs.save(ppt_io)
+    ppt_io.seek(0)
+    return ppt_io
+
+def draw_architecture_picture(doc_row):
+    fig, ax = plt.subplots(figsize=(7.5, 2.6))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 3)
+    ax.axis("off")
+
+    kws = [k.strip() for k in str(doc_row["keywords"]).split(",")]
+    k1 = kws[0] if len(kws) > 0 else "Input Data"
+    k2 = kws[1] if len(kws) > 1 else "Processing"
+    k3 = kws[2] if len(kws) > 2 else "Assimilation"
+
+    boxes = [
+        (0.4, 0.8, 2.5, 1.4, "#DBEAFE", "#1D4ED8", f"1. INPUT / CONTEXT\n\n{k1}"),
+        (3.75, 0.8, 2.5, 1.4, "#FEF3C7", "#B45309", f"2. CORE MECHANISM\n\n{k2}"),
+        (7.1, 0.8, 2.5, 1.4, "#D1FAE5", "#047857", f"3. OUTCOME / IMPACT\n\n{k3}"),
+    ]
+    for x, y, w, h, bg, edge, label in boxes:
+        rect = patches.FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.15", facecolor=bg, edgecolor=edge, linewidth=2)
+        ax.add_patch(rect)
+        ax.text(x + w/2, y + h/2, label, ha="center", va="center", fontsize=8.5, fontweight="bold", color="#1E293B")
+
+    ax.annotate("", xy=(3.6, 1.5), xytext=(3.05, 1.5), arrowprops=dict(arrowstyle="->", lw=2.5, color="#475569"))
+    ax.annotate("", xy=(6.95, 1.5), xytext=(6.4, 1.5), arrowprops=dict(arrowstyle="->", lw=2.5, color="#475569"))
+    ax.set_title(f"Visual Conceptual Flow Diagram — Paper [{doc_row['doc_id']}]", fontsize=10, fontweight="bold", color="#0F172A")
+    return fig
 
 # SIDEBAR: TELEMETRY & ADMIN EXPORT
 st.sidebar.title("🛡️ Automated Telemetry Panel")
@@ -159,7 +225,7 @@ if not st.session_state.profile_completed:
         with k1:
             knowledge_level = st.radio("Domain Prior Knowledge:", ["Novice (Level 1)", "Intermediate (Level 2)", "Expert (Level 3)"])
         with k2:
-            cognitive_style = st.selectbox("Preferred Cognitive Style:", ["Visual (Concept Maps & Diagrams)", "Verbal/Textual (Structured Summaries)", "Analytical (Methods & Empirical Data)"])
+            cognitive_style = st.selectbox("Preferred Cognitive Style:", ["Multimodal (Picture + Bengali + PPT)", "Visual (Concept Maps & Diagrams)", "Verbal/Textual (Structured Summaries)", "Analytical (Methods & Empirical Data)"])
         with k3:
             reading_goal = st.selectbox("Information Seeking Goal:", ["Quick Conceptual Overview", "Literature Review Synthesis", "Methodology Deep-Dive", "Research Gap Identification"])
             lang_pref = st.selectbox("Preferred Summary Language:", ["Bilingual (Bengali + English)", "English Only"])
@@ -189,7 +255,7 @@ if not st.session_state.profile_completed:
                 st.session_state.start_time = time.time()
                 st.rerun()
 
-# STEP 2: SEARCH-TRIGGERED DOCUMENTS & AUTOMATIC TELEMETRY
+# STEP 2: SEARCH-TRIGGERED DOCUMENTS & MULTIMODAL ASSIMILATION WORKSPACE
 else:
     prof = st.session_state.user_profile
     is_exp = prof["is_experimental"]
@@ -198,7 +264,7 @@ else:
     with st.container(border=True):
         top1, top2 = st.columns([5, 1])
         with top1:
-            badge_mode = "🟢 EXPERIMENTAL (Personalized)" if is_exp else "🟠 CONTROL (Standard IR)"
+            badge_mode = "🟢 EXPERIMENTAL (Multimodal Personalized)" if is_exp else "🟠 CONTROL (Standard IR)"
             st.markdown(f"**ID:** `{prof['user_id']}` | **Mode:** {badge_mode} | **Edu:** {prof['education_level']} | **Level:** {prof['knowledge_level']} | **Style:** {prof['cognitive_style']}")
         with top2:
             if st.button("✏️ Edit Profile", use_container_width=True):
@@ -235,7 +301,6 @@ else:
         corpus = temp_df["title"].fillna("") + " " + temp_df["keywords"].fillna("") + " " + temp_df["expert_summary"].fillna("")
         vectorizer = TfidfVectorizer()
         tfidf_matrix = vectorizer.fit_transform(corpus)
-
         temp_df["relevance_score"] = cosine_similarity(vectorizer.transform([search_query]), tfidf_matrix).flatten()
 
         if personalized:
@@ -249,11 +314,7 @@ else:
 
             temp_df["level_match"] = temp_df.apply(calc_fit, axis=1)
             imp_q = " ".join(st.session_state.search_history)
-            if imp_q.strip():
-                temp_df["imp_score"] = cosine_similarity(vectorizer.transform([imp_q]), tfidf_matrix).flatten()
-            else:
-                temp_df["imp_score"] = 0.3
-
+            temp_df["imp_score"] = cosine_similarity(vectorizer.transform([imp_q]), tfidf_matrix).flatten() if imp_q.strip() else 0.3
             temp_df["final_score"] = (0.55 * temp_df["relevance_score"]) + (0.30 * temp_df["level_match"]) + (0.15 * temp_df["imp_score"])
         else:
             temp_df["final_score"] = temp_df["relevance_score"]
@@ -270,8 +331,7 @@ else:
             ranked_df = ranked_df[ranked_df["complexity"] == f_num].reset_index(drop=True)
         display_df = ranked_df.head(top_k)
 
-        # TWO-COLUMN DOCUMENT REPOSITORY & WORKSPACE
-        col1, col2 = st.columns([1.15, 1.85])
+        col1, col2 = st.columns([1.1, 1.9])
         with col1:
             st.subheader(f"📑 Search Results ({len(display_df)} of {len(df)})")
             active_id = st.session_state.selected_doc["doc_id"] if st.session_state.selected_doc else None
@@ -297,6 +357,7 @@ else:
                             st.session_state.selected_doc = row.to_dict()
                             st.session_state.selected_rank = idx + 1
                             st.session_state.pdf_downloaded = False
+                            st.session_state.ppt_downloaded = False
                             st.rerun()
                     with b2:
                         is_bm = row["doc_id"] in st.session_state.bookmarked_docs
@@ -308,55 +369,118 @@ else:
                             st.rerun()
 
         with col2:
-            st.subheader("🧠 Information Assimilation Workspace")
+            st.subheader("🧠 Multimodal Assimilation Workspace")
             if st.session_state.selected_doc:
                 doc = st.session_state.selected_doc
-                st.info(f"**Active Paper [{doc['doc_id']}]:** {doc['title']} (Rank #{st.session_state.selected_rank})")
+                est_read_min = max(2, round(len(str(doc["expert_summary"]).split()) / 40))
+                st.info(f"**Active Paper [{doc['doc_id']}]:** {doc['title']}  \n📌 Rank: **#{st.session_state.selected_rank}** | ⏱️ Est. Assimilation Time: **~{est_read_min} mins**")
 
                 if is_exp:
-                    style = prof["cognitive_style"]
-                    tab_order = ["🕸️ Concept Map", "📝 Adaptive Summary", "🎯 Method & Findings", "📄 Original PDF"] if "Visual" in style else (
-                        ["🎯 Method & Findings", "📝 Adaptive Summary", "🕸️ Concept Map", "📄 Original PDF"] if "Analytical" in style else
-                        ["📝 Adaptive Summary", "🕸️ Concept Map", "🎯 Method & Findings", "📄 Original PDF"]
-                    )
-                    tabs = st.tabs(tab_order)
-                    t_map = dict(zip(tab_order, tabs))
+                    # 6 RICH MULTIMODAL TABS FOR EXPERIMENTAL GROUP
+                    tabs = st.tabs([
+                        "🇧🇩 বাংলা ধারণা ও মূল পয়েন্ট",
+                        "🖼️ Picture & Concept Map",
+                        "📊 Download PPT & Audio",
+                        "🌐 External Web Papers",
+                        "🎯 Method & Findings",
+                        "📄 Original PDF"
+                    ])
 
-                    with t_map["📝 Adaptive Summary"]:
-                        b_sum, e_sum = str(doc["beginner_summary"]), str(doc["expert_summary"])
-                        if prof["lang_pref"] == "Bilingual (Bengali + English)":
-                            st.success("**Conceptual Summary (বাংলা সহজ পাঠ):**")
-                            st.write(b_sum)
-                        if user_lvl >= 2 or prof["lang_pref"] == "English Only":
-                            st.warning("**Technical & Analytical Summary:**")
-                            st.write(e_sum)
+                    # TAB 1: BENGALI CONCEPT OF WHOLE PAPER + MAIN POINTS
+                    with tabs[0]:
+                        st.markdown("### 🇧🇩 পুরো গবেষণাপত্রের সহজ বাংলা ধারণা (Bengali Concept)")
+                        st.success(
+                            f"**বিষয়বস্তু ও মূল ধারণা:** {doc['beginner_summary']}\n\n"
+                            f"**কেন এই গবেষণাটি গুরুত্বপূর্ণ?** এই গবেষণাপত্রটি **{doc['keywords']}** বিষয়ের ওপর আলোকপাত করে এবং দেখায় কীভাবে তথ্য অনুসন্ধান ব্যবস্থাকে আরও কার্যকর ও ব্যবহারকারীবান্ধব করা যায়।"
+                        )
 
-                    with t_map["🎯 Method & Findings"]:
-                        st.markdown(f"**🔬 Methodology:** {doc['methodology']}")
-                        st.markdown(f"**💡 Key Findings:** {doc['key_findings']}")
+                        st.markdown("### 📌 পেপারটির প্রধান পয়েন্টসমূহ (Main Points)")
+                        sentences = [s.strip() for s in str(doc["expert_summary"]).split(".") if len(s.strip()) > 15]
+                        for idx_s, sent in enumerate(sentences[:4], start=1):
+                            st.markdown(f"**{idx_s}.** {sent}.")
 
-                    with t_map["🕸️ Concept Map"]:
+                        st.markdown("### 🔬 গবেষণা পদ্ধতি ও ফলাফল (Quick Snapshot)")
+                        st.write(f"- **পদ্ধতি (Methodology):** {doc['methodology']}")
+                        st.write(f"- **মূল ফলাফল (Key Findings):** {doc['key_findings']}")
+
+                    # TAB 2: VISUAL ARCHITECTURE PICTURE + INTERACTIVE CONCEPT MAP
+                    with tabs[1]:
+                        st.markdown("#### 🖼️ Visual Conceptual Flow Diagram (Picture)")
+                        arch_fig = draw_architecture_picture(doc)
+                        st.pyplot(arch_fig)
+
+                        st.markdown("#### 🕸️ Interactive Semantic Concept Map")
                         keywords = [k.strip() for k in str(doc["keywords"]).split(",")]
-                        sel_kw = st.multiselect("Explore Key Concepts:", keywords, default=keywords[:2], key=f"kw_{doc['doc_id']}")
+                        sel_kw = st.multiselect("Click/Explore Key Concepts:", keywords, default=keywords[:2], key=f"kw_{doc['doc_id']}")
                         st.session_state.clicked_concepts = sel_kw
                         G = nx.Graph()
                         for kw in keywords:
                             G.add_edge(f"Paper {doc['doc_id']}", kw)
-                        fig, ax = plt.subplots(figsize=(5.8, 2.8))
+                        fig, ax = plt.subplots(figsize=(6.0, 2.7))
                         pos = nx.spring_layout(G, seed=42)
                         colors = ["#F9E79F" if n in sel_kw else "#D6EAF8" for n in G.nodes()]
                         nx.draw(G, pos, with_labels=True, node_color=colors, node_size=2100, font_size=8.5, font_weight="bold", edge_color="#2E86C1", ax=ax)
                         st.pyplot(fig)
 
-                    with t_map["📄 Original PDF"]:
+                    # TAB 3: AUTO-GENERATED PPT SLIDES + AUDIO SUMMARY + CITATION
+                    with tabs[2]:
+                        st.markdown("#### 📊 Auto-Generated PowerPoint Presentation (PPT)")
+                        st.write("পেপারটির মূল ধারণা, পদ্ধতি এবং ফলাফল দিয়ে তৈরি রেডিমেড প্রেজেন্টেশন স্লাইড ডাউনলোড করুন:")
+                        ppt_buffer = generate_ppt_bytes(doc)
+                        if st.download_button(
+                            label=f"📥 Download Summary Presentation ({doc['doc_id']}.pptx)",
+                            data=ppt_buffer,
+                            file_name=f"{doc['doc_id']}_Assimilation_Slides.pptx",
+                            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                            use_container_width=True
+                        ):
+                            st.session_state.ppt_downloaded = True
+
+                        st.markdown("---")
+                        st.markdown("#### 🎧 Listen to Audio Summary (Text-to-Speech)")
+                        if st.button("🔊 Generate Audio Summary", key=f"aud_{doc['doc_id']}"):
+                            try:
+                                tts = gTTS(text=str(doc["expert_summary"])[:500], lang="en")
+                                audio_fp = io.BytesIO()
+                                tts.write_to_fp(audio_fp)
+                                st.audio(audio_fp, format="audio/mp3")
+                            except Exception as e:
+                                st.warning(f"Audio service unavailable: {e}")
+
+                        st.markdown("---")
+                        st.markdown("#### 📖 Ready-to-Use Academic Citation")
+                        st.code(f"{doc.get('authors', 'Author')} ({doc.get('year', 2024)}). {doc['title']}. SmartLib Digital Repository.", language="text")
+
+                    # TAB 4: EXTERNAL WEB PAPERS FOR ADDITIONAL INFORMATION
+                    with tabs[3]:
+                        st.markdown("#### 🌐 Additional Related Papers from External Academic Databases")
+                        st.write("এই গবেষণাপত্রটির বিষয়ে আরও গভীরভাবে জানার জন্য নিচের ওপেন-অ্যাক্সেস ওয়েব লিংকগুলোতে ক্লিক করুন:")
+                        encoded_q = urllib.parse.quote(f"{doc['title']} {doc['keywords'].split(',')[0]}")
+                        kw_q = urllib.parse.quote(str(doc["keywords"]).replace(",", " "))
+
+                        st.markdown(f"- 🎓 **[Google Scholar — Similar & Citing Papers](https://google.com{encoded_q})**")
+                        st.markdown(f"- 🧠 **[Semantic Scholar — AI-Recommended Related Research](https://semanticscholar.org{encoded_q})**")
+                        st.markdown(f"- 📚 **[OpenAlex — Open-Access Literature Network](https://openalex.org{kw_q})**")
+                        st.markdown(f"- 📄 **[arXiv Preprints — Latest Technical Papers](https://arxiv.org{kw_q}&searchtype=all)**")
+
+                    # TAB 5: TECHNICAL METHOD & FINDINGS
+                    with tabs[4]:
+                        st.markdown(f"**🔬 Detailed Research Methodology:**\n{doc['methodology']}")
+                        st.markdown(f"**💡 Empirical / Key Findings:**\n{doc['key_findings']}")
+                        st.markdown("**📄 Technical Abstract:**")
+                        st.write(doc["expert_summary"])
+
+                    # TAB 6: ORIGINAL PDF
+                    with tabs[5]:
                         pdf_name = str(doc.get("pdf_file", ""))
                         if os.path.exists(pdf_name):
                             with open(pdf_name, "rb") as f:
-                                if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
+                                if st.download_button(f"📥 Download Full Original PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
                                     st.session_state.pdf_downloaded = True
                         else:
                             st.warning(f"PDF '{pdf_name}' not found.")
                 else:
+                    # CONTROL GROUP: ONLY PLAIN ABSTRACT & PDF
                     st.write("**Standard Abstract / Text:**")
                     st.write(doc["expert_summary"])
                     pdf_name = str(doc.get("pdf_file", ""))
@@ -365,7 +489,9 @@ else:
                             if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
                                 st.session_state.pdf_downloaded = True
 
+                # ==========================================================
                 # 5-QUESTION AUTOMATED COMPREHENSION QUIZ
+                # ==========================================================
                 st.markdown("---")
                 st.subheader("📝 Quick 5-Question Assimilation Check (Auto-Graded)")
                 doc_kws = [k.strip() for k in str(doc["keywords"]).split(",") if k.strip()]
@@ -478,8 +604,8 @@ else:
                 system_usability_sus = round(max(1.0, 5.0 - (nasa_tlx_composite * 0.45)), 2)
 
                 auto_behavioral_log = (
-                    f"Auto-Log: Quiz {quiz_score_10}/10, Viewed {unique_docs_count} docs, {st.session_state.query_count} queries, "
-                    f"Rank #{st.session_state.selected_rank}, Concepts explored: {len(st.session_state.clicked_concepts)}."
+                    f"Auto-Log: Quiz {quiz_score_10}/10, PPT_DL={st.session_state.ppt_downloaded}, "
+                    f"PDF_DL={st.session_state.pdf_downloaded}, Viewed {unique_docs_count} docs, Rank #{st.session_state.selected_rank}."
                 )
 
                 payload = {
@@ -537,6 +663,6 @@ else:
                         st.warning(f"Google Sheet sync warning: {e}")
 
                 if sheet_saved:
-                    st.success(f"✅ Saved to Google Sheets! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                    st.success(f"✅ Saved to Google Sheets! | Quiz: **{quiz_score_10}/10** | Assimilation: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
                 else:
-                    st.success(f"✅ Saved Locally! | Quiz Score: **{quiz_score_10}/10** | Assimilation Index: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                    st.success(f"✅ Saved Locally! | Quiz: **{quiz_score_10}/10** | Assimilation: **{assimilation_index_pct}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
