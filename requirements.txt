@@ -5,3 +5,5 @@ networkx
 matplotlib
 pypdf
 requests
+python-pptx
+gTTS
