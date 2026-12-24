@@ -16,11 +16,11 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 GOOGLE_SHEET_WEBHOOK_URL = ""
 
 # ==========================================================
-# CUSTOM CSS: COLORFUL BUTTONS & FIXED BOTTOM FOOTER BAR
+# CUSTOM CSS: COLORFUL BUTTONS & CLICK/ACTIVE COLOR CHANGE
 # ==========================================================
 st.markdown("""
 <style>
-    /* Primary & Form Submit Buttons (Vibrant Indigo-Blue Gradient) */
+    /* Default Buttons (Indigo-Blue) */
     div.stButton > button, div.stFormSubmitButton > button {
         background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
         color: #FFFFFF !important;
@@ -31,10 +31,32 @@ st.markdown("""
         box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
         transition: all 0.2s ease-in-out;
     }
+    /* Hover State */
     div.stButton > button:hover, div.stFormSubmitButton > button:hover {
         background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%);
         transform: translateY(-1px);
-        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+    }
+    /* Click / Active State (Changes to Vibrant Purple/Magenta on Click) */
+    div.stButton > button:active, div.stFormSubmitButton > button:active,
+    div.stButton > button:focus, div.stFormSubmitButton > button:focus {
+        background: linear-gradient(135deg, #9333EA 0%, #7E22CE 100%) !important;
+        box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.35) !important;
+        transform: scale(0.98);
+    }
+
+    /* Primary Type Button (Used for Selected/Active Paper & Bottom Submit Button) */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+        color: #FFFFFF !important;
+        font-size: 16px !important;
+        padding: 0.65rem 1.2rem !important;
+        box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35) !important;
+    }
+    div.stButton > button[kind="primary"]:hover {
+        background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
+    }
+    div.stButton > button[kind="primary"]:active {
+        background: linear-gradient(135deg, #D97706 0%, #B45309 100%) !important;
     }
 
     /* Download Buttons (Teal Accent) */
@@ -44,26 +66,6 @@ st.markdown("""
         border: none;
         border-radius: 8px;
         font-weight: 600;
-    }
-    div.stDownloadButton > button:hover {
-        background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
-    }
-
-    /* Fixed Bottom Footer Bar */
-    .fixed-footer-bar {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        background: #F8FAFC;
-        border-top: 2px solid #CBD5E1;
-        padding: 10px 24px;
-        z-index: 999;
-        box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
-    }
-    /* Add bottom padding to main block so content is not hidden behind footer */
-    .block-container {
-        padding-bottom: 95px !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -306,10 +308,14 @@ else:
         ranked_df = ranked_df[ranked_df["complexity"] == f_num].reset_index(drop=True)
     display_df = ranked_df.head(top_k)
 
+    # TWO-COLUMN DOCUMENT REPOSITORY & WORKSPACE
     col1, col2 = st.columns([1.15, 1.85])
     with col1:
         st.subheader(f"📑 Ranked Repository ({len(display_df)} of {len(df)})")
+        active_id = st.session_state.selected_doc["doc_id"] if st.session_state.selected_doc else None
+
         for idx, row in display_df.iterrows():
+            is_selected = (row["doc_id"] == active_id)
             with st.container(border=True):
                 st.markdown(f"**#{idx+1} [{row['doc_id']}] {row['title']}**")
                 if is_exp:
@@ -320,12 +326,16 @@ else:
 
                 b1, b2 = st.columns(2)
                 with b1:
-                    if st.button("📖 Assimilate", key=f"open_{row['doc_id']}", use_container_width=True):
+                    # Selected paper button turns Green (primary)
+                    btn_label = "✅ Active Paper" if is_selected else "📖 Assimilate"
+                    btn_type = "primary" if is_selected else "secondary"
+                    if st.button(btn_label, key=f"open_{row['doc_id']}", type=btn_type, use_container_width=True):
                         st.session_state.click_count += 1
                         st.session_state.docs_viewed.append(row["doc_id"])
                         st.session_state.start_time = time.time()
                         st.session_state.selected_doc = row.to_dict()
                         st.session_state.selected_rank = idx + 1
+                        st.rerun()
                 with b2:
                     is_bm = row["doc_id"] in st.session_state.bookmarked_docs
                     if st.button("🔖 Saved" if is_bm else "➕ Bookmark", key=f"bm_{row['doc_id']}", use_container_width=True):
@@ -412,97 +422,71 @@ else:
             gap_found = st.checkbox("✅ I identified a clear Research Gap from this paper", key=f"gap_{doc['doc_id']}")
             syn_note = st.text_area("✍️ Synthesis Summary & Takeaways:", height=85, key=f"syn_{doc['doc_id']}")
             ta_note = st.text_area("🗣️ Think-Aloud / Qualitative Reflection:", height=60, key=f"ta_{doc['doc_id']}")
-
-            # ==========================================================
-            # FIXED BOTTOM FOOTER BAR WITH COLORFUL SUBMIT BUTTON
-            # ==========================================================
-            st.markdown("""
-            <style>
-                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) {
-                    position: fixed;
-                    bottom: 0;
-                    left: 0;
-                    width: 100%;
-                    background: linear-gradient(90deg, #F1F5F9 0%, #E2E8F0 100%);
-                    border-top: 2px solid #94A3B8;
-                    padding: 10px 28px;
-                    z-index: 9999;
-                    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.12);
-                }
-                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) div.stButton > button {
-                    background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
-                    font-size: 16px !important;
-                    padding: 0.6rem 1.2rem !important;
-                    box-shadow: 0 3px 10px rgba(5, 150, 105, 0.35) !important;
-                }
-                div[data-testid="stVerticalBlockBorderWrapper"]:has(span#footer-anchor) div.stButton > button:hover {
-                    background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
-                }
-            </style>
-            """, unsafe_allow_html=True)
-
-            with st.container():
-                st.markdown('<span id="footer-anchor"></span>', unsafe_allow_html=True)
-                f_col1, f_col2 = st.columns([2.5, 2])
-                with f_col1:
-                    st.markdown(f"📌 **Ready to Submit:** User `{prof['user_id']}` | Active Paper: **[{doc['doc_id']}]**")
-                with f_col2:
-                    submit_telemetry = st.button("💾 Submit & Record Complete Experiment Telemetry", use_container_width=True)
-
-            if submit_telemetry:
-                dwell_sec = round(time.time() - st.session_state.start_time, 2)
-                nasa_tlx_composite = round((tlx_mental + tlx_temporal + tlx_effort + tlx_frustration) / 4.0, 2)
-                assimilation_index = round(((post_knowledge + concept_clarity + cross_connection) / 15.0) * 100, 2)
-                efficiency_score = round(assimilation_index / max((dwell_sec / 60.0), 0.1), 2)
-
-                doc_kws = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
-                matched_kws = sum(1 for kw in doc_kws if kw in syn_note.lower())
-                concept_coverage_pct = round((matched_kws / max(len(doc_kws), 1)) * 100, 1)
-
-                payload = {
-                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "group": prof["group_short"], "user_id": prof["user_id"], "age_group": prof["age_group"],
-                    "gender": prof["gender"], "education_level": prof["education_level"], "academic_role": prof["academic_role"],
-                    "discipline": prof["discipline"], "research_experience": prof["research_exp"], "publications": prof["pub_count"],
-                    "domain_familiarity": prof["domain_familiarity"], "knowledge_stratum": prof["knowledge_level"],
-                    "cognitive_style": prof["cognitive_style"], "search_expertise": prof["search_expertise"],
-                    "ai_literacy": prof["ai_literacy"], "reading_goal": prof["reading_goal"], "time_budget": prof["time_budget"],
-                    "lang_pref": prof["lang_pref"], "pre_test_score": prof["pre_test_score"], "doc_id": doc["doc_id"],
-                    "doc_complexity": int(doc["complexity"]), "clicked_rank": int(st.session_state.selected_rank),
-                    "total_queries": int(st.session_state.query_count), "total_clicks": int(st.session_state.click_count),
-                    "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs), "dwell_time_sec": dwell_sec,
-                    "post_knowledge": post_knowledge, "concept_clarity": concept_clarity, "cross_paper_connection": cross_connection,
-                    "assimilation_index_pct": assimilation_index, "processing_efficiency": efficiency_score,
-                    "tlx_mental_demand": tlx_mental, "tlx_temporal_demand": tlx_temporal, "tlx_effort": tlx_effort,
-                    "tlx_frustration": tlx_frustration, "nasa_tlx_composite": nasa_tlx_composite,
-                    "system_usability_sus": sys_usability, "quiz_score_10": int(quiz_score), "gap_identified": str(gap_found),
-                    "synthesis_word_count": len(syn_note.split()), "concept_coverage_pct": concept_coverage_pct,
-                    "synthesis_text": syn_note, "think_aloud_qualitative": ta_note
-                }
-
-                # ১. লোকাল CSV ব্যাকআপ সেভ
-                pd.DataFrame([payload]).to_csv(
-                    "phd_experiment_master_data.csv",
-                    mode="a",
-                    header=not os.path.exists("phd_experiment_master_data.csv"),
-                    index=False
-                )
-
-                # ২. সরাসরি Google Sheets-এ স্থায়ীভাবে সেভ করা
-                sheet_saved = False
-                if GOOGLE_SHEET_WEBHOOK_URL.strip():
-                    try:
-                        res = requests.post(GOOGLE_SHEET_WEBHOOK_URL.strip(), json=payload, timeout=10)
-                        if res.status_code == 200:
-                            sheet_saved = True
-                    except Exception as e:
-                        st.warning(f"Google Sheet sync warning: {e}")
-
-                if sheet_saved:
-                    st.toast(f"✅ Saved to Google Sheets! Assimilation: {assimilation_index}%")
-                    st.success(f"✅ Permanently Saved to Google Sheets! | ID: `{prof['user_id']}` | Assimilation Index: **{assimilation_index}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
-                else:
-                    st.toast(f"✅ Saved locally! Assimilation: {assimilation_index}%")
-                    st.success(f"✅ Saved locally! (Paste your Google Script URL on line 16 for cloud sync) | Assimilation: **{assimilation_index}%**")
         else:
             st.write("👈 Select a paper from the left repository to begin.")
+
+    # ==========================================================
+    # BOTTOM-CENTERED SUBMIT BUTTON (BELOW ALL 10 DOCUMENTS)
+    # ==========================================================
+    if st.session_state.selected_doc:
+        doc = st.session_state.selected_doc
+        st.markdown("---")
+        _, center_col, _ = st.columns([1, 2, 1])
+        with center_col:
+            submit_telemetry = st.button(
+                "💾 Submit & Record Complete Experiment Telemetry",
+                type="primary",
+                use_container_width=True
+            )
+
+        if submit_telemetry:
+            dwell_sec = round(time.time() - st.session_state.start_time, 2)
+            nasa_tlx_composite = round((tlx_mental + tlx_temporal + tlx_effort + tlx_frustration) / 4.0, 2)
+            assimilation_index = round(((post_knowledge + concept_clarity + cross_connection) / 15.0) * 100, 2)
+            efficiency_score = round(assimilation_index / max((dwell_sec / 60.0), 0.1), 2)
+
+            doc_kws = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
+            matched_kws = sum(1 for kw in doc_kws if kw in syn_note.lower())
+            concept_coverage_pct = round((matched_kws / max(len(doc_kws), 1)) * 100, 1)
+
+            payload = {
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "group": prof["group_short"], "user_id": prof["user_id"], "age_group": prof["age_group"],
+                "gender": prof["gender"], "education_level": prof["education_level"], "academic_role": prof["academic_role"],
+                "discipline": prof["discipline"], "research_experience": prof["research_exp"], "publications": prof["pub_count"],
+                "domain_familiarity": prof["domain_familiarity"], "knowledge_stratum": prof["knowledge_level"],
+                "cognitive_style": prof["cognitive_style"], "search_expertise": prof["search_expertise"],
+                "ai_literacy": prof["ai_literacy"], "reading_goal": prof["reading_goal"], "time_budget": prof["time_budget"],
+                "lang_pref": prof["lang_pref"], "pre_test_score": prof["pre_test_score"], "doc_id": doc["doc_id"],
+                "doc_complexity": int(doc["complexity"]), "clicked_rank": int(st.session_state.selected_rank),
+                "total_queries": int(st.session_state.query_count), "total_clicks": int(st.session_state.click_count),
+                "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs), "dwell_time_sec": dwell_sec,
+                "post_knowledge": post_knowledge, "concept_clarity": concept_clarity, "cross_paper_connection": cross_connection,
+                "assimilation_index_pct": assimilation_index, "processing_efficiency": efficiency_score,
+                "tlx_mental_demand": tlx_mental, "tlx_temporal_demand": tlx_temporal, "tlx_effort": tlx_effort,
+                "tlx_frustration": tlx_frustration, "nasa_tlx_composite": nasa_tlx_composite,
+                "system_usability_sus": sys_usability, "quiz_score_10": int(quiz_score), "gap_identified": str(gap_found),
+                "synthesis_word_count": len(syn_note.split()), "concept_coverage_pct": concept_coverage_pct,
+                "synthesis_text": syn_note, "think_aloud_qualitative": ta_note
+            }
+
+            pd.DataFrame([payload]).to_csv(
+                "phd_experiment_master_data.csv",
+                mode="a",
+                header=not os.path.exists("phd_experiment_master_data.csv"),
+                index=False
+            )
+
+            sheet_saved = False
+            if GOOGLE_SHEET_WEBHOOK_URL.strip():
+                try:
+                    res = requests.post(GOOGLE_SHEET_WEBHOOK_URL.strip(), json=payload, timeout=10)
+                    if res.status_code == 200:
+                        sheet_saved = True
+                except Exception as e:
+                    st.warning(f"Google Sheet sync warning: {e}")
+
+            if sheet_saved:
+                st.success(f"✅ Permanently Saved to Google Sheets! | ID: `{prof['user_id']}` | Assimilation Index: **{assimilation_index}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+            else:
+                st.success(f"✅ Saved locally! (Paste your Google Script URL on line 16 for cloud sync) | Assimilation: **{assimilation_index}%**")
