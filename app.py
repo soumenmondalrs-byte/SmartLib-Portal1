@@ -13,7 +13,7 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
-GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
+GOOGLE_SHEET_WEBHOOK_URL = ""
 
 # LOAD DOCUMENT REPOSITORY
 if not os.path.exists("documents.csv"):
@@ -45,7 +45,7 @@ for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-# SIDEBAR: TELEMETRY & ADMIN EXPORT (WITH BUTTON)
+# SIDEBAR: TELEMETRY & ADMIN EXPORT
 st.sidebar.title("🛡️ Researcher & Telemetry Panel")
 if st.session_state.profile_completed:
     prof = st.session_state.user_profile
@@ -64,8 +64,8 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
             else:
                 st.error("Incorrect password")
 
-        if st.session_state.admin_unlocked:
-        if os.path.exists("SmartLib_PhD_Data"):
+    if st.session_state.admin_unlocked:
+        if os.path.exists("phd_experiment_master_data.csv"):
             try:
                 exp_df = pd.read_csv("phd_experiment_master_data.csv", on_bad_lines="skip")
                 st.write(f"Session Records: **{len(exp_df)}**")
@@ -77,7 +77,7 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
                     use_container_width=True
                 )
             except Exception as e:
-                st.warning(f"CSV format mismatch detected: {e}")
+                st.warning(f"CSV format mismatch: {e}")
 
             with open("phd_experiment_master_data.csv", "rb") as raw_f:
                 st.download_button(
@@ -90,7 +90,7 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
 
             if st.button("🗑️ Reset / Clear Old Test CSV", use_container_width=True):
                 os.remove("phd_experiment_master_data.csv")
-                st.success("Old test CSV cleared! New records will save cleanly.")
+                st.success("Old test CSV cleared!")
                 st.rerun()
         else:
             st.info("Local cache empty (Data is saved in Google Sheets).")
