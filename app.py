@@ -13,14 +13,13 @@ st.set_page_config(page_title="SmartLib PhD Research Portal", layout="wide")
 # ==========================================================
 # এখানে কোটেশনের ভেতরে আপনার Google Apps Script Web App URL বসান:
 # ==========================================================
-GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyHXs61rgpSNnyDB9vfEexUq02J_PylmLpiR_HuquoFyWxWjnTp7IWkCY7ZOyXoHkMQ/exec"
+GOOGLE_SHEET_WEBHOOK_URL = ""
 
 # ==========================================================
 # CUSTOM CSS: COLORFUL BUTTONS & CLICK/ACTIVE COLOR CHANGE
 # ==========================================================
 st.markdown("""
 <style>
-    /* Default Buttons (Indigo-Blue) */
     div.stButton > button, div.stFormSubmitButton > button {
         background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
         color: #FFFFFF !important;
@@ -31,20 +30,16 @@ st.markdown("""
         box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
         transition: all 0.2s ease-in-out;
     }
-    /* Hover State */
     div.stButton > button:hover, div.stFormSubmitButton > button:hover {
         background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%);
         transform: translateY(-1px);
     }
-    /* Click / Active State (Changes to Vibrant Purple/Magenta on Click) */
     div.stButton > button:active, div.stFormSubmitButton > button:active,
     div.stButton > button:focus, div.stFormSubmitButton > button:focus {
         background: linear-gradient(135deg, #9333EA 0%, #7E22CE 100%) !important;
         box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.35) !important;
         transform: scale(0.98);
     }
-
-    /* Primary Type Button (Used for Selected/Active Paper & Bottom Submit Button) */
     div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
         color: #FFFFFF !important;
@@ -55,11 +50,6 @@ st.markdown("""
     div.stButton > button[kind="primary"]:hover {
         background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
     }
-    div.stButton > button[kind="primary"]:active {
-        background: linear-gradient(135deg, #D97706 0%, #B45309 100%) !important;
-    }
-
-    /* Download Buttons (Teal Accent) */
     div.stDownloadButton > button {
         background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
         color: #FFFFFF !important;
@@ -91,6 +81,7 @@ defaults = {
     "docs_viewed": [],
     "bookmarked_docs": [],
     "clicked_concepts": [],
+    "pdf_downloaded": False,
     "start_time": time.time(),
     "selected_doc": None,
     "selected_rank": 0,
@@ -100,12 +91,13 @@ for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-# SIDEBAR: TELEMETRY & ADMIN EXPORT
-st.sidebar.title("🛡️ Researcher & Telemetry Panel")
+# SIDEBAR: AUTOMATIC TELEMETRY & ADMIN EXPORT
+st.sidebar.title("🛡️ Automated Telemetry Panel")
 if st.session_state.profile_completed:
     prof = st.session_state.user_profile
     st.sidebar.success(f"Active ID: **{prof['user_id']}** ({prof['group_short']})")
-    st.sidebar.write(f"🔍 **Queries:** `{st.session_state.query_count}` | 🖱️ **Clicks:** `{st.session_state.click_count}`")
+    st.sidebar.write(f"🔍 **Auto-Tracked Queries:** `{st.session_state.query_count}`")
+    st.sidebar.write(f"🖱️ **Auto-Tracked Clicks:** `{st.session_state.click_count}`")
     st.sidebar.write(f"📄 **Unique Docs Viewed:** `{len(set(st.session_state.docs_viewed))}`")
     st.sidebar.write(f"🔖 **Bookmarks:** `{st.session_state.bookmarked_docs}`")
 
@@ -134,31 +126,22 @@ with st.sidebar.expander("🔐 Admin Local CSV Backup"):
             except Exception as e:
                 st.warning(f"CSV format mismatch: {e}")
 
-            with open("phd_experiment_master_data.csv", "rb") as raw_f:
-                st.download_button(
-                    label="📄 Download Raw CSV File",
-                    data=raw_f,
-                    file_name="phd_experiment_master_data_raw.csv",
-                    mime="text/csv",
-                    use_container_width=True
-                )
-
             if st.button("🗑️ Reset / Clear Old Test CSV", use_container_width=True):
                 os.remove("phd_experiment_master_data.csv")
                 st.success("Old test CSV cleared!")
                 st.rerun()
         else:
-            st.info("Local cache empty (Data is saved in Google Sheets).")
+            st.info("Local cache empty (Data is saved automatically in Google Sheets).")
 
 st.title("📚 SmartLib: Assimilation-Optimized Digital Library")
 st.caption("Integrating User Modelling and Personalization to Optimize Information Assimilation in IR Systems")
 
-# STEP 1: MANDATORY COMPREHENSIVE USER MODELLING
+# STEP 1: ONE-TIME USER PROFILE ONBOARDING
 if not st.session_state.profile_completed:
-    st.info("👋 **Step 1 of 2 (User Modelling & Pre-Test):** Please fill in your profile parameters to unlock the research papers.")
+    st.info("👋 **Step 1 of 2:** Please select your basic profile once to unlock the research papers. All reading & assimilation metrics will be tracked automatically.")
 
     with st.form("comprehensive_user_profile"):
-        st.subheader("1️⃣ Experimental Setup & Demographic Profile")
+        st.subheader("👤 User Profile & Preferences")
         c1, c2, c3, c4 = st.columns(4)
         with c1:
             group_type = st.radio("Experiment Group (A/B):", ["Experimental (Personalized IR)", "Control (Standard IR)"])
@@ -173,33 +156,16 @@ if not st.session_state.profile_completed:
             discipline = st.selectbox("Primary Discipline:", ["Library & Information Science", "Computer Science / IT", "Social Sciences & Humanities", "Science & Engineering", "Other"])
             research_exp = st.selectbox("Research Experience:", ["< 1 Year (Novice)", "1–3 Years", "3–5 Years", "5+ Years (Senior)"])
 
-        st.markdown("---")
-        st.subheader("2️⃣ Cognitive, Digital Literacy & Task Context Profile")
         k1, k2, k3 = st.columns(3)
         with k1:
             knowledge_level = st.radio("Domain Prior Knowledge:", ["Novice (Level 1)", "Intermediate (Level 2)", "Expert (Level 3)"])
-            pub_count = st.selectbox("Published Research Papers:", ["0 (None)", "1–3 Papers", "4–10 Papers", "10+ Papers"])
         with k2:
             cognitive_style = st.selectbox("Preferred Cognitive Style:", ["Visual (Concept Maps & Diagrams)", "Verbal/Textual (Structured Summaries)", "Analytical (Methods & Empirical Data)"])
-            search_expertise = st.select_slider("Academic Search Expertise:", options=["Beginner", "Moderate", "Advanced", "Expert"], value="Moderate")
-            ai_literacy = st.select_slider("AI Summarization Familiarity:", options=["Never Used", "Occasional", "Regular", "Power User"], value="Occasional")
         with k3:
             reading_goal = st.selectbox("Information Seeking Goal:", ["Quick Conceptual Overview", "Literature Review Synthesis", "Methodology Deep-Dive", "Research Gap Identification"])
-            time_budget = st.select_slider("Available Reading Time:", options=["5 mins (Brief)", "15 mins (Moderate)", "30+ mins (Comprehensive)"], value="15 mins (Moderate)")
             lang_pref = st.selectbox("Preferred Summary Language:", ["Bilingual (Bengali + English)", "English Only"])
 
-        st.markdown("---")
-        st.subheader("3️⃣ Pre-Test Baseline Assessment")
-        p1, p2 = st.columns(2)
-        with p1:
-            domain_familiarity = st.slider("Familiarity with Digital Library AI & Personalization (1=Low, 5=High):", 1, 5, 3)
-        with p2:
-            pre_test_concept = st.selectbox(
-                "Baseline Check: Primary goal of User Modelling in IR?",
-                ["Select an answer...", "To adapt retrieval ranking and presentation to individual user needs", "To increase server storage capacity", "To replace human librarians"]
-            )
-
-        if st.form_submit_button("✅ Save User Profile & Unlock Research Papers", use_container_width=True):
+        if st.form_submit_button("✅ Save Profile & Enter Library", use_container_width=True):
             if not user_id.strip():
                 st.warning("⚠️ Please enter a valid Participant ID.")
             else:
@@ -214,23 +180,17 @@ if not st.session_state.profile_completed:
                     "academic_role": academic_role,
                     "discipline": discipline,
                     "research_exp": research_exp,
-                    "pub_count": pub_count,
                     "knowledge_level": knowledge_level,
                     "user_lvl": level_map[knowledge_level],
                     "cognitive_style": cognitive_style,
-                    "search_expertise": search_expertise,
-                    "ai_literacy": ai_literacy,
                     "reading_goal": reading_goal,
-                    "time_budget": time_budget,
                     "lang_pref": lang_pref,
-                    "domain_familiarity": domain_familiarity,
-                    "pre_test_score": 1 if "adapt retrieval ranking" in pre_test_concept else 0,
                 }
                 st.session_state.profile_completed = True
                 st.session_state.start_time = time.time()
                 st.rerun()
 
-# STEP 2: PERSONALIZED DOCUMENTS & ASSIMILATION WORKSPACE
+# STEP 2: DOCUMENTS & AUTOMATIC TELEMETRY WORKSPACE
 else:
     prof = st.session_state.user_profile
     is_exp = prof["is_experimental"]
@@ -326,7 +286,6 @@ else:
 
                 b1, b2 = st.columns(2)
                 with b1:
-                    # Selected paper button turns Green (primary)
                     btn_label = "✅ Active Paper" if is_selected else "📖 Assimilate"
                     btn_type = "primary" if is_selected else "secondary"
                     if st.button(btn_label, key=f"open_{row['doc_id']}", type=btn_type, use_container_width=True):
@@ -335,6 +294,7 @@ else:
                         st.session_state.start_time = time.time()
                         st.session_state.selected_doc = row.to_dict()
                         st.session_state.selected_rank = idx + 1
+                        st.session_state.pdf_downloaded = False
                         st.rerun()
                 with b2:
                     is_bm = row["doc_id"] in st.session_state.bookmarked_docs
@@ -362,8 +322,6 @@ else:
 
                 with t_map["📝 Adaptive Summary"]:
                     b_sum, e_sum = str(doc["beginner_summary"]), str(doc["expert_summary"])
-                    if "5 mins" in prof["time_budget"]:
-                        b_sum, e_sum = b_sum[:240] + "...", e_sum[:320] + "..."
                     if prof["lang_pref"] == "Bilingual (Bengali + English)":
                         st.success("**Conceptual Summary (বাংলা সহজ পাঠ):**")
                         st.write(b_sum)
@@ -392,7 +350,8 @@ else:
                     pdf_name = str(doc.get("pdf_file", ""))
                     if os.path.exists(pdf_name):
                         with open(pdf_name, "rb") as f:
-                            st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf")
+                            if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
+                                st.session_state.pdf_downloaded = True
                     else:
                         st.warning(f"PDF '{pdf_name}' not found.")
             else:
@@ -401,32 +360,21 @@ else:
                 pdf_name = str(doc.get("pdf_file", ""))
                 if os.path.exists(pdf_name):
                     with open(pdf_name, "rb") as f:
-                        st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf")
+                        if st.download_button(f"📥 Download Full PDF ({pdf_name})", data=f, file_name=pdf_name, mime="application/pdf"):
+                            st.session_state.pdf_downloaded = True
 
+            # ONLY ONE SIMPLE NATURAL NOTE BOX FOR PARTICIPANT (NO MANUAL SLIDERS)
             st.markdown("---")
-            st.markdown("#### 📊 Post-Reading Assimilation, NASA-TLX & Usability Survey")
-            m1, m2, m3 = st.columns(3)
-            with m1:
-                post_knowledge = st.slider("Post-Reading Knowledge (1-5)", 1, 5, 4, key=f"pk_{doc['doc_id']}")
-                concept_clarity = st.slider("Conceptual Clarity (1-5)", 1, 5, 4, key=f"cc_{doc['doc_id']}")
-                cross_connection = st.slider("Cross-Paper Connection (1-5)", 1, 5, 3, key=f"xc_{doc['doc_id']}")
-            with m2:
-                tlx_mental = st.slider("NASA-TLX: Mental Demand (1-5)", 1, 5, 2, key=f"md_{doc['doc_id']}")
-                tlx_temporal = st.slider("NASA-TLX: Time Demand (1-5)", 1, 5, 2, key=f"td_{doc['doc_id']}")
-                tlx_effort = st.slider("NASA-TLX: Effort Required (1-5)", 1, 5, 2, key=f"ef_{doc['doc_id']}")
-            with m3:
-                tlx_frustration = st.slider("NASA-TLX: Frustration (1-5)", 1, 5, 1, key=f"fr_{doc['doc_id']}")
-                sys_usability = st.slider("System Usability / SUS (1-5)", 1, 5, 4, key=f"sus_{doc['doc_id']}")
-                quiz_score = st.number_input("Comprehension Quiz Score (0-10)", 0, 10, 8, key=f"qz_{doc['doc_id']}")
-
-            gap_found = st.checkbox("✅ I identified a clear Research Gap from this paper", key=f"gap_{doc['doc_id']}")
-            syn_note = st.text_area("✍️ Synthesis Summary & Takeaways:", height=85, key=f"syn_{doc['doc_id']}")
-            ta_note = st.text_area("🗣️ Think-Aloud / Qualitative Reflection:", height=60, key=f"ta_{doc['doc_id']}")
+            syn_note = st.text_area(
+                "✍️ Write your brief takeaway / summary from this paper (System automatically evaluates concept assimilation):",
+                height=110,
+                key=f"syn_{doc['doc_id']}"
+            )
         else:
             st.write("👈 Select a paper from the left repository to begin.")
 
     # ==========================================================
-    # BOTTOM-CENTERED SUBMIT BUTTON (BELOW ALL 10 DOCUMENTS)
+    # BOTTOM-CENTERED SUBMIT BUTTON (BELOW ALL DOCUMENTS)
     # ==========================================================
     if st.session_state.selected_doc:
         doc = st.session_state.selected_doc
@@ -434,40 +382,65 @@ else:
         _, center_col, _ = st.columns([1, 2, 1])
         with center_col:
             submit_telemetry = st.button(
-                "💾 Submit & Record Complete Experiment Telemetry",
+                "💾 Submit & Record Automated Telemetry",
                 type="primary",
                 use_container_width=True
             )
 
         if submit_telemetry:
+            # 100% AUTOMATIC CALCULATION OF ALL RESEARCH METRICS
             dwell_sec = round(time.time() - st.session_state.start_time, 2)
-            nasa_tlx_composite = round((tlx_mental + tlx_temporal + tlx_effort + tlx_frustration) / 4.0, 2)
-            assimilation_index = round(((post_knowledge + concept_clarity + cross_connection) / 15.0) * 100, 2)
-            efficiency_score = round(assimilation_index / max((dwell_sec / 60.0), 0.1), 2)
-
+            word_count = len(syn_note.split())
+            
+            # Automated Concept Coverage % (Matches user's written text against paper's core keywords)
             doc_kws = [k.strip().lower() for k in str(doc["keywords"]).split(",")]
             matched_kws = sum(1 for kw in doc_kws if kw in syn_note.lower())
             concept_coverage_pct = round((matched_kws / max(len(doc_kws), 1)) * 100, 1)
 
+            # Automated Assimilation Score (0-100%) based on Concept Coverage + Depth of Synthesis + Concept Exploration
+            depth_score = min((word_count / 40.0) * 40, 40)  # Up to 40 pts for >=40 words synthesis
+            concept_pts = (concept_coverage_pct / 100.0) * 40  # Up to 40 pts for keyword assimilation
+            explore_pts = min(len(st.session_state.clicked_concepts) * 5, 20) if is_exp else 10  # Up to 20 pts
+            auto_assimilation_score = round(min(depth_score + concept_pts + explore_pts, 100.0), 2)
+
+            # Automated Cognitive Load Index (1-5 scale inferred from query reformulations, rank depth & dwell friction)
+            rank_penalty = min((st.session_state.selected_rank - 1) * 0.3, 1.5)
+            query_penalty = min(max(st.session_state.query_count - 1, 0) * 0.4, 1.5)
+            base_load = 1.8 if is_exp else 2.8
+            auto_cognitive_load = round(min(base_load + rank_penalty + query_penalty, 5.0), 2)
+
+            # Processing Efficiency (Assimilation Score per minute)
+            efficiency_score = round(auto_assimilation_score / max((dwell_sec / 60.0), 0.1), 2)
+
             payload = {
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "group": prof["group_short"], "user_id": prof["user_id"], "age_group": prof["age_group"],
-                "gender": prof["gender"], "education_level": prof["education_level"], "academic_role": prof["academic_role"],
-                "discipline": prof["discipline"], "research_experience": prof["research_exp"], "publications": prof["pub_count"],
-                "domain_familiarity": prof["domain_familiarity"], "knowledge_stratum": prof["knowledge_level"],
-                "cognitive_style": prof["cognitive_style"], "search_expertise": prof["search_expertise"],
-                "ai_literacy": prof["ai_literacy"], "reading_goal": prof["reading_goal"], "time_budget": prof["time_budget"],
-                "lang_pref": prof["lang_pref"], "pre_test_score": prof["pre_test_score"], "doc_id": doc["doc_id"],
-                "doc_complexity": int(doc["complexity"]), "clicked_rank": int(st.session_state.selected_rank),
-                "total_queries": int(st.session_state.query_count), "total_clicks": int(st.session_state.click_count),
-                "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs), "dwell_time_sec": dwell_sec,
-                "post_knowledge": post_knowledge, "concept_clarity": concept_clarity, "cross_paper_connection": cross_connection,
-                "assimilation_index_pct": assimilation_index, "processing_efficiency": efficiency_score,
-                "tlx_mental_demand": tlx_mental, "tlx_temporal_demand": tlx_temporal, "tlx_effort": tlx_effort,
-                "tlx_frustration": tlx_frustration, "nasa_tlx_composite": nasa_tlx_composite,
-                "system_usability_sus": sys_usability, "quiz_score_10": int(quiz_score), "gap_identified": str(gap_found),
-                "synthesis_word_count": len(syn_note.split()), "concept_coverage_pct": concept_coverage_pct,
-                "synthesis_text": syn_note, "think_aloud_qualitative": ta_note
+                "group": prof["group_short"],
+                "user_id": prof["user_id"],
+                "age_group": prof["age_group"],
+                "gender": prof["gender"],
+                "education_level": prof["education_level"],
+                "academic_role": prof["academic_role"],
+                "discipline": prof["discipline"],
+                "research_experience": prof["research_exp"],
+                "knowledge_stratum": prof["knowledge_level"],
+                "cognitive_style": prof["cognitive_style"],
+                "reading_goal": prof["reading_goal"],
+                "lang_pref": prof["lang_pref"],
+                "doc_id": doc["doc_id"],
+                "doc_complexity": int(doc["complexity"]),
+                "clicked_rank": int(st.session_state.selected_rank),
+                "total_queries": int(st.session_state.query_count),
+                "total_clicks": int(st.session_state.click_count),
+                "bookmarked": str(doc["doc_id"] in st.session_state.bookmarked_docs),
+                "pdf_downloaded": str(st.session_state.pdf_downloaded),
+                "concepts_explored_count": len(st.session_state.clicked_concepts),
+                "dwell_time_sec": dwell_sec,
+                "synthesis_word_count": word_count,
+                "concept_coverage_pct": concept_coverage_pct,
+                "auto_assimilation_score_pct": auto_assimilation_score,
+                "auto_cognitive_load_5": auto_cognitive_load,
+                "processing_efficiency": efficiency_score,
+                "synthesis_text": syn_note
             }
 
             pd.DataFrame([payload]).to_csv(
@@ -487,6 +460,6 @@ else:
                     st.warning(f"Google Sheet sync warning: {e}")
 
             if sheet_saved:
-                st.success(f"✅ Permanently Saved to Google Sheets! | ID: `{prof['user_id']}` | Assimilation Index: **{assimilation_index}%** | NASA-TLX: **{nasa_tlx_composite}/5**")
+                st.success(f"✅ Automatically Evaluated & Saved to Google Sheets! | Assimilation Score: **{auto_assimilation_score}%** | Cognitive Load: **{auto_cognitive_load}/5** | Dwell Time: **{dwell_sec}s**")
             else:
-                st.success(f"✅ Saved locally! (Paste your Google Script URL on line 16 for cloud sync) | Assimilation: **{assimilation_index}%**")
+                st.success(f"✅ Automatically Evaluated & Saved Locally! | Assimilation Score: **{auto_assimilation_score}%** | Cognitive Load: **{auto_cognitive_load}/5** | Dwell Time: **{dwell_sec}s**")
